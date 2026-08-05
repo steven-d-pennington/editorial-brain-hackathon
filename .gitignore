@@ -1,0 +1,24 @@
+# Env / secrets
+.aws-root.env.txt
+.env
+.env.*
+*.pem
+# Python
+__pycache__/
+*.py[cod]
+.venv/
+venv/
+# Node
+node_modules/
+# AWS / SAM / CFN
+.aws-sam/
+samconfig.toml.bak
+packaged*.yaml
+# Lambda build output + packaged templates (make build / make deploy-compute)
+build/
+.pytest_cache/
+# OS / editor
+.DS_Store
+*.swp
+# Real corpus never committed
+corpus-private/

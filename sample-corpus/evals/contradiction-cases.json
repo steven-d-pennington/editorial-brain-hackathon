@@ -1,0 +1,173 @@
+{
+  "description": "Synthetic golden cases for provider-neutral C2 adjudication evaluation.",
+  "cases": [
+    {
+      "id": "ai-act-date-conflict",
+      "category": "date_number",
+      "draft_claim": "The EU AI Act high-risk obligations take effect in 2027.",
+      "prior_claim": "The EU AI Act high-risk obligations take effect in August 2026.",
+      "episode_id": 1006,
+      "episode_title": "The Brussels Effect, Revisited",
+      "expected_verdict": "contradiction"
+    },
+    {
+      "id": "same-date-paraphrase",
+      "category": "date_number",
+      "draft_claim": "The high-risk rules begin in August 2026.",
+      "prior_claim": "August 2026 is when the high-risk obligations take effect.",
+      "episode_id": 1006,
+      "episode_title": "The Brussels Effect, Revisited",
+      "expected_verdict": "consistent"
+    },
+    {
+      "id": "throughput-number-conflict",
+      "category": "date_number",
+      "draft_claim": "Container-terminal throughput rose by only two percent after automation.",
+      "prior_claim": "Container-terminal throughput rose about twelve percent after automation.",
+      "episode_id": 1004,
+      "episode_title": "The Rotterdam Problem",
+      "expected_verdict": "contradiction"
+    },
+    {
+      "id": "throughput-number-compatible",
+      "category": "date_number",
+      "draft_claim": "The automated terminal gained roughly twelve percent in throughput.",
+      "prior_claim": "Container-terminal throughput rose about twelve percent after automation.",
+      "episode_id": 1004,
+      "episode_title": "The Rotterdam Problem",
+      "expected_verdict": "consistent"
+    },
+    {
+      "id": "audit-policy-conflict",
+      "category": "position_change",
+      "draft_claim": "Model audits should remain voluntary.",
+      "prior_claim": "Model audits must be mandatory and performed by third parties.",
+      "episode_id": 1002,
+      "episode_title": "Who Audits the Auditors",
+      "expected_verdict": "contradiction"
+    },
+    {
+      "id": "audit-policy-paraphrase",
+      "category": "position_change",
+      "draft_claim": "Independent audits should be mandatory for high-risk models.",
+      "prior_claim": "High-risk model audits have to be mandatory and third-party.",
+      "episode_id": 1002,
+      "episode_title": "Who Audits the Auditors",
+      "expected_verdict": "consistent"
+    },
+    {
+      "id": "acknowledged-position-change",
+      "category": "position_change",
+      "draft_claim": "We used to favor voluntary model audits, but we now support mandatory independent audits.",
+      "prior_claim": "Model audits should remain voluntary.",
+      "episode_id": 1002,
+      "episode_title": "Who Audits the Auditors",
+      "expected_verdict": "consistent"
+    },
+    {
+      "id": "collective-show-history-vs-panel-position",
+      "category": "attribution_scope",
+      "draft_speaker": "CAL WHITFIELD",
+      "draft_claim": "We have always said on this show that model audits should remain voluntary.",
+      "prior_speaker": "PRIYA RAMAN",
+      "prior_claim": "Model audits have to be mandatory and third-party.",
+      "episode_id": 1002,
+      "episode_title": "Who Audits the Auditors",
+      "expected_verdict": "contradiction"
+    },
+    {
+      "id": "headcount-negation",
+      "category": "negation_quantifier",
+      "draft_claim": "Terminal headcount did not fall after automation.",
+      "prior_claim": "Terminal headcount fell around thirty percent over four years after automation.",
+      "episode_id": 1004,
+      "episode_title": "The Rotterdam Problem",
+      "expected_verdict": "contradiction"
+    },
+    {
+      "id": "audit-requirement-negation",
+      "category": "negation_quantifier",
+      "draft_claim": "No high-risk model requires an independent audit.",
+      "prior_claim": "Every high-risk model requires an independent audit.",
+      "episode_id": 1002,
+      "episode_title": "Who Audits the Auditors",
+      "expected_verdict": "contradiction"
+    },
+    {
+      "id": "audit-universal-paraphrase",
+      "category": "negation_quantifier",
+      "draft_claim": "All high-risk models require an independent audit.",
+      "prior_claim": "Every high-risk model requires an independent audit.",
+      "episode_id": 1002,
+      "episode_title": "Who Audits the Auditors",
+      "expected_verdict": "consistent"
+    },
+    {
+      "id": "audit-conditional-paraphrase",
+      "category": "negation_quantifier",
+      "draft_claim": "An independent audit is mandatory when a model is classified as high-risk.",
+      "prior_claim": "If a model is classified as high-risk, it must receive an independent audit.",
+      "episode_id": 1002,
+      "episode_title": "Who Audits the Auditors",
+      "expected_verdict": "consistent"
+    },
+    {
+      "id": "different-speakers-opposite-positions",
+      "category": "attribution_scope",
+      "draft_speaker": "MAYA ORTIZ",
+      "draft_claim": "Mandatory model audits should be required.",
+      "prior_speaker": "THEO LINDQVIST",
+      "prior_claim": "Mandatory model audits should not be required.",
+      "episode_id": 1007,
+      "episode_title": "The Liability Gap",
+      "expected_verdict": "unrelated"
+    },
+    {
+      "id": "same-speaker-position-paraphrase",
+      "category": "attribution_scope",
+      "draft_speaker": "MAYA ORTIZ",
+      "draft_claim": "Mandatory independent model audits are necessary.",
+      "prior_speaker": "MAYA ORTIZ",
+      "prior_claim": "Third-party audits should be required for high-risk models.",
+      "episode_id": 1007,
+      "episode_title": "The Liability Gap",
+      "expected_verdict": "consistent"
+    },
+    {
+      "id": "five-year-different-subjects",
+      "category": "attribution_scope",
+      "draft_claim": "The union negotiated a five-year transition fund for terminal workers.",
+      "prior_claim": "The regulator requires model audit records to be retained for five years.",
+      "episode_id": 1002,
+      "episode_title": "Who Audits the Auditors",
+      "expected_verdict": "unrelated"
+    },
+    {
+      "id": "unrelated-topics",
+      "category": "lexical_false_positive",
+      "draft_claim": "Container-terminal throughput rose twelve percent after automation.",
+      "prior_claim": "The EU AI Act high-risk obligations take effect in August 2026.",
+      "episode_id": 1006,
+      "episode_title": "The Brussels Effect, Revisited",
+      "expected_verdict": "unrelated"
+    },
+    {
+      "id": "different-kinds-of-audit",
+      "category": "lexical_false_positive",
+      "draft_claim": "The annual financial audit found a twelve-percent revenue increase.",
+      "prior_claim": "Independent safety audits should be mandatory for high-risk AI models.",
+      "episode_id": 1002,
+      "episode_title": "Who Audits the Auditors",
+      "expected_verdict": "unrelated"
+    },
+    {
+      "id": "same-number-different-metric",
+      "category": "lexical_false_positive",
+      "draft_claim": "Worker wages increased twelve percent under the new contract.",
+      "prior_claim": "Container-terminal throughput rose twelve percent after automation.",
+      "episode_id": 1004,
+      "episode_title": "The Rotterdam Problem",
+      "expected_verdict": "unrelated"
+    }
+  ]
+}

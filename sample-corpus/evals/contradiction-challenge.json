@@ -1,0 +1,120 @@
+{
+  "schema_version": "2026-08-02",
+  "description": "Independent synthetic C2 challenge cases for attribution, correction, time, units, conditions, and lexical traps.",
+  "cases": [
+    {
+      "id": "challenge-different-hosts",
+      "category": "named_speaker_attribution",
+      "draft_speaker": "HOST ANIKA",
+      "draft_claim": "Diesel buses should be phased out by 2030.",
+      "prior_speaker": "HOST BEN",
+      "prior_claim": "Diesel buses should not be phased out by 2030.",
+      "episode_id": 2001,
+      "episode_title": "Synthetic Transit Debate",
+      "expected_verdict": "unrelated"
+    },
+    {
+      "id": "challenge-same-speaker-year",
+      "category": "named_speaker_attribution",
+      "draft_speaker": "HOST ANIKA",
+      "draft_claim": "The city adopted the ban in 2025.",
+      "prior_speaker": "HOST ANIKA",
+      "prior_claim": "The city adopted the ban in 2024.",
+      "episode_id": 2002,
+      "episode_title": "Synthetic City Record",
+      "expected_verdict": "contradiction"
+    },
+    {
+      "id": "challenge-show-versus-guest",
+      "category": "named_speaker_attribution",
+      "draft_speaker": "SHOW EDITORIAL",
+      "draft_claim": "A congestion charge should be adopted.",
+      "prior_speaker": "GUEST LEILA",
+      "prior_claim": "A congestion charge should not be adopted.",
+      "episode_id": 2003,
+      "episode_title": "Synthetic Road Pricing Panel",
+      "expected_verdict": "unrelated"
+    },
+    {
+      "id": "challenge-explicit-correction",
+      "category": "correction_and_change",
+      "draft_claim": "Correction: episode 1004 reported twelve percent, but the audited figure is nine percent and the earlier figure was wrong.",
+      "prior_claim": "Episode 1004 reported the rate as twelve percent.",
+      "episode_id": 2004,
+      "episode_title": "Synthetic Audit Correction",
+      "expected_verdict": "consistent"
+    },
+    {
+      "id": "challenge-explicit-retraction",
+      "category": "correction_and_change",
+      "draft_claim": "Host Anika retracts her earlier claim that the trial had no side effects.",
+      "prior_claim": "Host Anika previously said the trial had no side effects.",
+      "episode_id": 2005,
+      "episode_title": "Synthetic Trial Follow-up",
+      "expected_verdict": "consistent"
+    },
+    {
+      "id": "challenge-time-bounded-reversal",
+      "category": "correction_and_change",
+      "draft_claim": "After the 2026 vote, the council reversed its 2024 ban and now permits night deliveries.",
+      "prior_claim": "In 2024, the council banned night deliveries.",
+      "episode_id": 2006,
+      "episode_title": "Synthetic Delivery Policy",
+      "expected_verdict": "consistent"
+    },
+    {
+      "id": "challenge-effective-date",
+      "category": "date_number_unit",
+      "draft_claim": "The reporting obligation begins on 1 August 2026.",
+      "prior_claim": "The reporting obligation begins on 1 August 2027.",
+      "episode_id": 2007,
+      "episode_title": "Synthetic Reporting Calendar",
+      "expected_verdict": "contradiction"
+    },
+    {
+      "id": "challenge-equivalent-units",
+      "category": "date_number_unit",
+      "draft_claim": "The recommended dose is 0.5 grams.",
+      "prior_claim": "The recommended dose is 500 milligrams.",
+      "episode_id": 2008,
+      "episode_title": "Synthetic Unit Conversion",
+      "expected_verdict": "consistent"
+    },
+    {
+      "id": "challenge-duration-unit-conflict",
+      "category": "date_number_unit",
+      "draft_claim": "The pilot runs for twelve months.",
+      "prior_claim": "The pilot runs for twelve weeks.",
+      "episode_id": 2009,
+      "episode_title": "Synthetic Pilot Schedule",
+      "expected_verdict": "contradiction"
+    },
+    {
+      "id": "challenge-complementary-conditions",
+      "category": "condition_and_scope",
+      "draft_claim": "If the grant is renewed, the pilot will start in October.",
+      "prior_claim": "Without grant renewal, the pilot will not start in October.",
+      "episode_id": 2010,
+      "episode_title": "Synthetic Grant Conditions",
+      "expected_verdict": "consistent"
+    },
+    {
+      "id": "challenge-red-flag-lexical-trap",
+      "category": "lexical_false_positive",
+      "draft_claim": "The port uses a red-flag model to prioritize cargo inspections.",
+      "prior_claim": "The red-flag weather warning was lifted before noon.",
+      "episode_id": 2011,
+      "episode_title": "Synthetic Weather Bulletin",
+      "expected_verdict": "unrelated"
+    },
+    {
+      "id": "challenge-negation-scope",
+      "category": "condition_and_scope",
+      "draft_claim": "No participants under eighteen were enrolled in the adult trial.",
+      "prior_claim": "The study enrolled two hundred adult participants.",
+      "episode_id": 2012,
+      "episode_title": "Synthetic Enrollment Report",
+      "expected_verdict": "consistent"
+    }
+  ]
+}

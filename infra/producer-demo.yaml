@@ -1,0 +1,381 @@
+AWSTemplateFormatVersion: '2010-09-09'
+Description: >
+  Editorial Brain Stage E authenticated bounded producer demo. Accepts only one immutable synthetic
+  scenario, uses a DynamoDB conditional-write control gate, and invokes the existing review Lambda.
+  No arbitrary upload, public write route, VPC, NAT gateway, WAF, or provisioned capacity is created.
+
+Parameters:
+  ProjectName:
+    Type: String
+    Default: editorial-brain
+    AllowedPattern: '[a-z0-9-]+'
+    MinLength: 3
+    MaxLength: 30
+
+  Environment:
+    Type: String
+    Default: demo
+    AllowedPattern: '[a-z0-9-]+'
+    MinLength: 2
+    MaxLength: 12
+
+  Owner:
+    Type: String
+    Default: Steven
+    AllowedPattern: '[A-Za-z0-9._-]+'
+    MinLength: 1
+    MaxLength: 40
+
+  PublicUiOrigin:
+    Type: String
+    AllowedPattern: 'https://[a-z0-9.-]+'
+    Description: Exact CloudFront origin without a trailing slash.
+
+  AuthDomainPrefix:
+    Type: String
+    AllowedPattern: '[a-z0-9-]+'
+    MinLength: 3
+    MaxLength: 63
+    Description: Globally unique Cognito hosted-UI prefix; contains no credential or account ID.
+
+  PinnedDraftSha256:
+    Type: String
+    AllowedPattern: '[0-9a-f]{64}'
+    Description: SHA-256 of the one public synthetic draft accepted by this stack.
+
+  StageEEnabled:
+    Type: String
+    Default: 'false'
+    AllowedValues: ['false', 'true']
+    Description: False disables both job creation and stream dispatch without deleting evidence.
+
+  LogRetentionDays:
+    Type: Number
+    Default: 14
+    AllowedValues: [1, 3, 5, 7, 14, 30, 60, 90]
+
+  JobRetentionDays:
+    Type: Number
+    Default: 60
+    MinValue: 1
+    MaxValue: 90
+
+Conditions:
+  StageEIsEnabled: !Equals [!Ref StageEEnabled, 'true']
+
+Resources:
+  JudgeUserPool:
+    Type: AWS::Cognito::UserPool
+    Properties:
+      UserPoolName: !Sub '${ProjectName}-${Environment}-judges'
+      UserPoolTier: LITE
+      MfaConfiguration: 'OFF'
+      AdminCreateUserConfig:
+        AllowAdminCreateUserOnly: true
+      Policies:
+        PasswordPolicy:
+          MinimumLength: 14
+          RequireLowercase: true
+          RequireNumbers: true
+          RequireSymbols: true
+          RequireUppercase: true
+          TemporaryPasswordValidityDays: 1
+      UserPoolTags:
+        Project: !Ref ProjectName
+        Environment: !Ref Environment
+        Owner: !Ref Owner
+        ManagedBy: CloudFormation
+
+  JudgeUserPoolClient:
+    Type: AWS::Cognito::UserPoolClient
+    Properties:
+      ClientName: !Sub '${ProjectName}-${Environment}-browser'
+      UserPoolId: !Ref JudgeUserPool
+      GenerateSecret: false
+      PreventUserExistenceErrors: ENABLED
+      EnableTokenRevocation: true
+      ExplicitAuthFlows:
+        - ALLOW_ADMIN_USER_PASSWORD_AUTH
+        - ALLOW_REFRESH_TOKEN_AUTH
+        - ALLOW_USER_SRP_AUTH
+      AllowedOAuthFlowsUserPoolClient: true
+      AllowedOAuthFlows: [code]
+      AllowedOAuthScopes: [openid]
+      SupportedIdentityProviders: [COGNITO]
+      CallbackURLs: [!Sub '${PublicUiOrigin}/']
+      LogoutURLs: [!Sub '${PublicUiOrigin}/']
+      AccessTokenValidity: 15
+      IdTokenValidity: 15
+      RefreshTokenValidity: 1
+      TokenValidityUnits:
+        AccessToken: minutes
+        IdToken: minutes
+        RefreshToken: days
+
+  JudgeUserPoolDomain:
+    Type: AWS::Cognito::UserPoolDomain
+    Properties:
+      Domain: !Ref AuthDomainPrefix
+      UserPoolId: !Ref JudgeUserPool
+
+  JobsTable:
+    Type: AWS::DynamoDB::Table
+    DeletionPolicy: Delete
+    UpdateReplacePolicy: Delete
+    Properties:
+      TableName: !Sub '${ProjectName}-${Environment}-producer-jobs'
+      BillingMode: PAY_PER_REQUEST
+      AttributeDefinitions:
+        - AttributeName: scenario_key
+          AttributeType: S
+      KeySchema:
+        - AttributeName: scenario_key
+          KeyType: HASH
+      SSESpecification:
+        SSEEnabled: true
+      StreamSpecification:
+        StreamViewType: NEW_IMAGE
+      TimeToLiveSpecification:
+        AttributeName: expires_at
+        Enabled: true
+      Tags:
+        - { Key: Project, Value: !Ref ProjectName }
+        - { Key: Environment, Value: !Ref Environment }
+        - { Key: Owner, Value: !Ref Owner }
+        - { Key: ManagedBy, Value: CloudFormation }
+
+  ProducerLogGroup:
+    Type: AWS::Logs::LogGroup
+    Properties:
+      LogGroupName: !Sub '/aws/lambda/${ProjectName}-producer-api'
+      RetentionInDays: !Ref LogRetentionDays
+      Tags:
+        - { Key: Project, Value: !Ref ProjectName }
+        - { Key: Environment, Value: !Ref Environment }
+        - { Key: Owner, Value: !Ref Owner }
+        - { Key: ManagedBy, Value: CloudFormation }
+
+  ProducerRole:
+    Type: AWS::IAM::Role
+    Properties:
+      AssumeRolePolicyDocument:
+        Version: '2012-10-17'
+        Statement:
+          - Effect: Allow
+            Principal: { Service: lambda.amazonaws.com }
+            Action: sts:AssumeRole
+      Policies:
+        - PolicyName: bounded-producer-runtime
+          PolicyDocument:
+            Version: '2012-10-17'
+            Statement:
+              - Effect: Allow
+                Action: [logs:CreateLogStream, logs:PutLogEvents]
+                Resource: !Sub 'arn:${AWS::Partition}:logs:${AWS::Region}:${AWS::AccountId}:log-group:/aws/lambda/${ProjectName}-producer-api:*'
+              - Effect: Allow
+                Action: [dynamodb:GetItem, dynamodb:PutItem, dynamodb:UpdateItem]
+                Resource: !GetAtt JobsTable.Arn
+              - Effect: Allow
+                Action: [dynamodb:DescribeStream, dynamodb:GetRecords, dynamodb:GetShardIterator]
+                Resource: !GetAtt JobsTable.StreamArn
+              # ListStreams has no resource-level IAM scope; the other stream actions remain exact.
+              - Effect: Allow
+                Action: dynamodb:ListStreams
+                Resource: '*'
+              - Effect: Allow
+                Action: [s3:GetObject, s3:GetObjectVersion]
+                Resource:
+                  Fn::Sub:
+                    - 'arn:${AWS::Partition}:s3:::${BucketName}/drafts/SAMPLE/1011-draft.md'
+                    - BucketName:
+                        Fn::ImportValue: !Sub '${ProjectName}-scripts-bucket'
+              - Effect: Allow
+                Action: lambda:InvokeFunction
+                Resource:
+                  Fn::Sub:
+                    - 'arn:${AWS::Partition}:lambda:${AWS::Region}:${AWS::AccountId}:function:${FunctionName}'
+                    - FunctionName:
+                        Fn::ImportValue: !Sub '${ProjectName}-review-function'
+      Tags:
+        - { Key: Project, Value: !Ref ProjectName }
+        - { Key: Environment, Value: !Ref Environment }
+        - { Key: Owner, Value: !Ref Owner }
+        - { Key: ManagedBy, Value: CloudFormation }
+
+  ProducerFunction:
+    Type: AWS::Lambda::Function
+    DependsOn: ProducerLogGroup
+    Properties:
+      FunctionName: !Sub '${ProjectName}-producer-api'
+      Description: Authenticated adapter for one immutable synthetic Editorial Brain review.
+      Runtime: python3.12
+      Architectures: [x86_64]
+      Handler: editorial_brain.producer_api_handler.lambda_handler
+      Code: ../build/producer
+      Role: !GetAtt ProducerRole.Arn
+      Timeout: 15
+      MemorySize: 256
+      ReservedConcurrentExecutions: 1
+      Environment:
+        Variables:
+          STAGE_E_ENABLED: !Ref StageEEnabled
+          PRODUCER_JOB_TABLE: !Ref JobsTable
+          JOB_RETENTION_DAYS: !Ref JobRetentionDays
+          PINNED_DRAFT_KEY: drafts/SAMPLE/1011-draft.md
+          PINNED_DRAFT_SHA256: !Ref PinnedDraftSha256
+          SCRIPTS_BUCKET:
+            Fn::ImportValue: !Sub '${ProjectName}-scripts-bucket'
+          REVIEW_FUNCTION_NAME:
+            Fn::ImportValue: !Sub '${ProjectName}-review-function'
+          ARCHIVE_EPISODE_COUNT: '9'
+          LOG_LEVEL: INFO
+      Tags:
+        - { Key: Project, Value: !Ref ProjectName }
+        - { Key: Environment, Value: !Ref Environment }
+        - { Key: Owner, Value: !Ref Owner }
+        - { Key: ManagedBy, Value: CloudFormation }
+
+  JobStreamMapping:
+    Type: AWS::Lambda::EventSourceMapping
+    Condition: StageEIsEnabled
+    Properties:
+      BatchSize: 1
+      BisectBatchOnFunctionError: true
+      EventSourceArn: !GetAtt JobsTable.StreamArn
+      FunctionName: !Ref ProducerFunction
+      MaximumRetryAttempts: 2
+      # Recover inserts that occur during event-source-mapping enablement propagation. This table
+      # contains only bounded job-control rows, and the handler ignores every non-INSERT record.
+      StartingPosition: TRIM_HORIZON
+
+  ReviewJobPolicy:
+    Type: AWS::IAM::Policy
+    Properties:
+      PolicyName: !Sub '${ProjectName}-${Environment}-review-job-status'
+      Roles: [!Sub '${ProjectName}-review-role']
+      PolicyDocument:
+        Version: '2012-10-17'
+        Statement:
+          - Effect: Allow
+            Action: [dynamodb:GetItem, dynamodb:UpdateItem]
+            Resource: !GetAtt JobsTable.Arn
+          - Effect: Allow
+            Action: s3:GetObjectVersion
+            Resource:
+              Fn::Sub:
+                - 'arn:${AWS::Partition}:s3:::${BucketName}/drafts/SAMPLE/1011-draft.md'
+                - BucketName:
+                    Fn::ImportValue: !Sub '${ProjectName}-scripts-bucket'
+          - Effect: Allow
+            Action: lambda:InvokeFunction
+            Resource:
+              Fn::Sub:
+                - 'arn:${AWS::Partition}:lambda:${AWS::Region}:${AWS::AccountId}:function:${FunctionName}'
+                - FunctionName:
+                    Fn::ImportValue: !Sub '${ProjectName}-review-function'
+
+  ProducerApi:
+    Type: AWS::ApiGatewayV2::Api
+    Properties:
+      Name: !Sub '${ProjectName}-${Environment}-producer-api'
+      ProtocolType: HTTP
+      CorsConfiguration:
+        AllowCredentials: false
+        AllowHeaders: [Authorization, Content-Type]
+        AllowMethods: [GET, POST]
+        AllowOrigins: [!Ref PublicUiOrigin]
+        MaxAge: 300
+      Tags:
+        Project: !Ref ProjectName
+        Environment: !Ref Environment
+        Owner: !Ref Owner
+        ManagedBy: CloudFormation
+
+  ProducerIntegration:
+    Type: AWS::ApiGatewayV2::Integration
+    Properties:
+      ApiId: !Ref ProducerApi
+      IntegrationType: AWS_PROXY
+      IntegrationUri: !GetAtt ProducerFunction.Arn
+      PayloadFormatVersion: '2.0'
+      TimeoutInMillis: 15000
+
+  ProducerAuthorizer:
+    Type: AWS::ApiGatewayV2::Authorizer
+    Properties:
+      ApiId: !Ref ProducerApi
+      AuthorizerType: JWT
+      IdentitySource: ['$request.header.Authorization']
+      JwtConfiguration:
+        Audience: [!Ref JudgeUserPoolClient]
+        Issuer: !Sub 'https://cognito-idp.${AWS::Region}.amazonaws.com/${JudgeUserPool}'
+      Name: !Sub '${ProjectName}-${Environment}-judge-jwt'
+
+  ScenarioRoute:
+    Type: AWS::ApiGatewayV2::Route
+    Properties:
+      ApiId: !Ref ProducerApi
+      AuthorizationType: JWT
+      AuthorizerId: !Ref ProducerAuthorizer
+      RouteKey: 'GET /api/demo/scenario'
+      Target: !Sub 'integrations/${ProducerIntegration}'
+
+  StartRoute:
+    Type: AWS::ApiGatewayV2::Route
+    Properties:
+      ApiId: !Ref ProducerApi
+      AuthorizationType: JWT
+      AuthorizerId: !Ref ProducerAuthorizer
+      RouteKey: 'POST /api/demo/reviews'
+      Target: !Sub 'integrations/${ProducerIntegration}'
+
+  StatusRoute:
+    Type: AWS::ApiGatewayV2::Route
+    Properties:
+      ApiId: !Ref ProducerApi
+      AuthorizationType: JWT
+      AuthorizerId: !Ref ProducerAuthorizer
+      RouteKey: 'GET /api/demo/jobs/{job_id}'
+      Target: !Sub 'integrations/${ProducerIntegration}'
+
+  ProducerStage:
+    Type: AWS::ApiGatewayV2::Stage
+    Properties:
+      ApiId: !Ref ProducerApi
+      StageName: '$default'
+      AutoDeploy: true
+      DefaultRouteSettings:
+        DetailedMetricsEnabled: false
+        ThrottlingBurstLimit: 2
+        ThrottlingRateLimit: 1
+      Tags:
+        Project: !Ref ProjectName
+        Environment: !Ref Environment
+        Owner: !Ref Owner
+        ManagedBy: CloudFormation
+
+  ProducerInvokePermission:
+    Type: AWS::Lambda::Permission
+    Properties:
+      Action: lambda:InvokeFunction
+      FunctionName: !Ref ProducerFunction
+      Principal: apigateway.amazonaws.com
+      SourceArn: !Sub 'arn:${AWS::Partition}:execute-api:${AWS::Region}:${AWS::AccountId}:${ProducerApi}/*/*'
+
+Outputs:
+  ProducerApiBase:
+    Value: !Sub 'https://${ProducerApi}.execute-api.${AWS::Region}.amazonaws.com'
+  CognitoDomain:
+    Value: !Sub 'https://${AuthDomainPrefix}.auth.${AWS::Region}.amazoncognito.com'
+  CognitoClientId:
+    Value: !Ref JudgeUserPoolClient
+  JudgeUserPoolId:
+    Value: !Ref JudgeUserPool
+  JobsTableName:
+    Value: !Ref JobsTable
+  StageEEnabled:
+    Value: !Ref StageEEnabled
+  LogRetentionDays:
+    Value: !Ref LogRetentionDays
+  JobRetentionDays:
+    Value: !Ref JobRetentionDays

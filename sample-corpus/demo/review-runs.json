@@ -1,0 +1,231 @@
+{
+  "fixture_version": "2026-07-30",
+  "notice": "Synthetic local fixture for UI/API development. It is not a live review or deployment proof.",
+  "runs": [
+    {
+      "run_id": "11111111-1111-4111-8111-111111111111",
+      "episode_ref": "1010-draft",
+      "draft_title": "The Provenance Trap",
+      "started_at": "2026-07-30T10:42:11-07:00",
+      "updated_at": "2026-07-30T10:46:19-07:00",
+      "status": "complete",
+      "resumed": true,
+      "checks_state": {
+        "C1": {"status": "complete", "cursor": 12},
+        "C2": {"status": "complete", "cursor": 12},
+        "C4": {"status": "complete", "cursor": 12}
+      },
+      "findings": [
+        {
+          "check": "C1",
+          "severity": "error",
+          "draft_seq": 3,
+          "draft_excerpt": "The Port of Rotterdam automated its largest container terminal, and almost nobody has told this story properly.",
+          "message": "This ground was already covered in episode 1004 with no acknowledgment in the draft.",
+          "rule_id": null,
+          "citations": [
+            {
+              "episode_id": 1004,
+              "episode_title": "The Rotterdam Problem",
+              "segment_id": "10040000-0000-4000-8000-000000000004",
+              "speaker": "CAL WHITFIELD",
+              "seq": 6,
+              "similarity": 0.89,
+              "quote": "Container throughput rose about twelve percent in the first full year."
+            }
+          ]
+        },
+        {
+          "check": "C2",
+          "severity": "error",
+          "draft_seq": 8,
+          "draft_excerpt": "The high-risk obligations under the EU AI Act take effect in 2027, so there's more runway than people assume.",
+          "message": "Contradicts a claim from episode 1006. The draft says 2027; the show previously said August 2026.",
+          "rule_id": null,
+          "citations": [
+            {
+              "episode_id": 1006,
+              "episode_title": "The Brussels Effect, Revisited",
+              "segment_id": "10060000-0000-4000-8000-000000000006",
+              "claim_id": "10060000-0000-4000-8000-000000000106",
+              "speaker": "THEO MARSH",
+              "similarity": 0.91,
+              "prior_claim": "The high-risk obligations take effect in August 2026.",
+              "draft_claim": "The high-risk obligations take effect in 2027.",
+              "stance": "asserted",
+              "adjudication_confidence": 0.97
+            }
+          ]
+        },
+        {
+          "check": "C4",
+          "severity": "error",
+          "draft_seq": 1,
+          "draft_excerpt": "Let's delve into a case that I think nobody has looked at closely enough.",
+          "message": "Avoid canned transition verbs. Offending text: delve into.",
+          "rule_id": 2,
+          "citations": [
+            {"rule_id": 2, "span": "delve into", "severity": "error"}
+          ]
+        }
+      ],
+      "audit": [
+        {
+          "event_id": "20000000-0000-4000-8000-000000000001",
+          "timestamp": "2026-07-30T10:42:11-07:00",
+          "actor": "review-agent",
+          "action": "run_started",
+          "model": null,
+          "detail": {
+            "segments": 12,
+            "checks": ["C1", "C2", "C4"],
+            "thresholds": {
+              "c1_similarity": 0.82,
+              "c1_top_k": 5,
+              "c1_min_tokens": 25,
+              "c2_similarity": 0.72,
+              "c2_top_k": 5
+            }
+          }
+        },
+        {
+          "event_id": "20000000-0000-4000-8000-000000000002",
+          "timestamp": "2026-07-30T10:44:03-07:00",
+          "actor": "review-agent",
+          "action": "run_resumed",
+          "model": null,
+          "detail": {
+            "checks_state": {
+              "C1": {"status": "complete", "cursor": 12},
+              "C2": {"status": "running", "cursor": 5},
+              "C4": {"status": "pending", "cursor": 0}
+            }
+          }
+        },
+        {
+          "event_id": "20000000-0000-4000-8000-000000000003",
+          "timestamp": "2026-07-30T10:45:08-07:00",
+          "actor": "review-agent",
+          "action": "contradiction_adjudication",
+          "model": "us.anthropic.claude-haiku-4-5-20251001-v1:0",
+          "detail": {
+            "prompt_hash": "e8fbb4dd0be73a42",
+            "input_tokens": 241,
+            "output_tokens": 63,
+            "latency_ms": 842.1,
+            "outcome": "ok"
+          }
+        },
+        {
+          "event_id": "20000000-0000-4000-8000-000000000004",
+          "timestamp": "2026-07-30T10:46:19-07:00",
+          "actor": "review-agent",
+          "action": "run_completed",
+          "model": null,
+          "detail": {"findings": 3, "units_processed": 19}
+        }
+      ]
+    },
+    {
+      "run_id": "22222222-2222-4222-8222-222222222222",
+      "episode_ref": "1011-draft",
+      "draft_title": "The Verification Tax",
+      "started_at": "2026-08-03T13:50:11-07:00",
+      "updated_at": "2026-08-03T13:52:03-07:00",
+      "status": "complete",
+      "resumed": false,
+      "checks_state": {
+        "C1": {"status": "complete", "cursor": 7},
+        "C2": {"status": "complete", "cursor": 7},
+        "C4": {"status": "complete", "cursor": 7}
+      },
+      "findings": [
+        {
+          "check": "C1",
+          "severity": "error",
+          "draft_seq": 2,
+          "draft_excerpt": "Nobody has really examined the claims-processing version of this. The model drafts, a second model checks, and the human sees only the exceptions. Headcount on that team went from forty to nine.",
+          "message": "This staffing and second-model-checking pattern was already covered in episode 1003 without acknowledgment.",
+          "rule_id": null,
+          "citations": [
+            {
+              "episode_id": 1003,
+              "episode_title": "The Cost of Cheap Inference",
+              "speaker": "CAL WHITFIELD",
+              "seq": 3,
+              "quote": "Two years ago the model drafted and a human approved. Now the model drafts, a second model checks, and the human sees the exceptions. Headcount on that team went from forty to nine."
+            }
+          ]
+        },
+        {
+          "check": "C2",
+          "severity": "error",
+          "draft_seq": 5,
+          "draft_excerpt": "Documentation is a private good with public costs. Vendors capture the value of writing it while everyone else bears the cost, so underproduction is not the problem.",
+          "message": "Contradicts Theo's prior claim that documentation is a public good with private costs in episode 1008.",
+          "rule_id": null,
+          "citations": [
+            {
+              "episode_id": 1008,
+              "episode_title": "Nobody Reads the Model Card",
+              "speaker": "THEO LINDQVIST",
+              "prior_claim": "Documentation is a public good with private costs.",
+              "draft_claim": "Documentation is a private good with public costs and underproduction is not the problem.",
+              "stance": "asserted"
+            }
+          ]
+        },
+        {
+          "check": "C4",
+          "severity": "warn",
+          "draft_seq": 1,
+          "draft_excerpt": "The reality is that verification has become the expensive part of automation.",
+          "message": "Avoid throat-clearing before the claim. Offending text: The reality is.",
+          "rule_id": 6,
+          "citations": [
+            {"rule_id": 6, "span": "The reality is", "severity": "warn"}
+          ]
+        },
+        {
+          "check": "C4",
+          "severity": "info",
+          "draft_seq": 3,
+          "draft_excerpt": "The first model — trained on the vendor's data — checks a second model — built by the same vendor — and that is not an independent review.",
+          "message": "Em-dash density exceeds the house-style limit in one speaker turn.",
+          "rule_id": 8,
+          "citations": [
+            {"rule_id": 8, "span": "four em dashes", "severity": "info"}
+          ]
+        }
+      ],
+      "audit": [
+        {
+          "event_id": "30000000-0000-4000-8000-000000000001",
+          "timestamp": "2026-08-03T13:50:11-07:00",
+          "actor": "review-agent",
+          "action": "run_started",
+          "model": null,
+          "detail": {
+            "segments": 7,
+            "checks": ["C1", "C2", "C4"],
+            "thresholds": {
+              "c1_similarity": 0.60,
+              "c1_top_k": 5,
+              "c1_min_tokens": 25,
+              "c2_similarity": 0.36,
+              "c2_top_k": 5
+            }
+          }
+        },
+        {
+          "event_id": "30000000-0000-4000-8000-000000000002",
+          "timestamp": "2026-08-03T13:52:03-07:00",
+          "actor": "review-agent",
+          "action": "run_completed",
+          "model": null,
+          "detail": {"findings": 4, "units_processed": 13}
+        }
+      ]
+    }
+  ]
+}

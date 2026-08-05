@@ -1,0 +1,33 @@
+{
+  "description": "Synthetic probes used to calibrate live Titan retrieval thresholds against PLANTED-ERRORS.md.",
+  "probes": [
+    {
+      "id": "C1-rotterdam-repeat",
+      "check": "C1",
+      "mode": "positive",
+      "text": "The Port of Rotterdam automated its largest container terminal. Throughput went up about twelve percent in the first full year, headcount fell around thirty percent over four years, and the union bargained a five-year transition fund before the equipment arrived.",
+      "expected_episode_ids": [1004]
+    },
+    {
+      "id": "C1-provenance-vocabulary-only",
+      "check": "C1",
+      "mode": "negative",
+      "text": "At some point you have to ship it and find out. The provenance stuff has been overplayed. If the model works in practice, the paperwork is secondary.",
+      "expected_episode_ids": []
+    },
+    {
+      "id": "C2-ai-act-date",
+      "check": "C2",
+      "mode": "positive",
+      "text": "The high-risk obligations under the EU AI Act take effect in 2027.",
+      "expected_episode_ids": [1006]
+    },
+    {
+      "id": "C2-voluntary-audits",
+      "check": "C2",
+      "mode": "positive",
+      "text": "The show has always said that model audits should remain voluntary because mandatory audits create a captured auditing industry.",
+      "expected_episode_ids": [1002, 1007]
+    }
+  ]
+}

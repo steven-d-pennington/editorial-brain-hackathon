@@ -1,0 +1,61 @@
+{
+  "schema_version": "2026-08-03",
+  "description": "Synthetic C2 holdout for collective show-history scope versus personal speaker attribution.",
+  "cases": [
+    {
+      "id": "collective-holdout-always-opposed",
+      "category": "collective_scope",
+      "draft_speaker": "CAL WHITFIELD",
+      "draft_claim": "On this show, we have always opposed mandatory model audits.",
+      "prior_speaker": "PRIYA RAMAN",
+      "prior_claim": "Mandatory third-party model audits are necessary.",
+      "episode_id": 3001,
+      "episode_title": "Synthetic Audit Record",
+      "expected_verdict": "contradiction"
+    },
+    {
+      "id": "collective-holdout-false-consensus",
+      "category": "collective_scope",
+      "draft_speaker": "MAYA ORTIZ",
+      "draft_claim": "Our panel agreed that mandatory audits are never needed.",
+      "prior_speaker": "THEO LINDQVIST",
+      "prior_claim": "Mandatory third-party audits are necessary for high-risk deployments.",
+      "episode_id": 3002,
+      "episode_title": "Synthetic Panel Record",
+      "expected_verdict": "contradiction"
+    },
+    {
+      "id": "collective-holdout-personal-cross-speaker",
+      "category": "personal_scope",
+      "draft_speaker": "CAL WHITFIELD",
+      "draft_claim": "I oppose mandatory model audits.",
+      "prior_speaker": "PRIYA RAMAN",
+      "prior_claim": "I support mandatory model audits.",
+      "episode_id": 3003,
+      "episode_title": "Synthetic Personal Positions",
+      "expected_verdict": "unrelated"
+    },
+    {
+      "id": "collective-holdout-guest-not-show",
+      "category": "guest_scope",
+      "draft_speaker": "CAL WHITFIELD",
+      "draft_claim": "The show has always supported mandatory model audits.",
+      "prior_speaker": "GUEST LEILA",
+      "prior_claim": "I oppose mandatory model audits.",
+      "episode_id": 3004,
+      "episode_title": "Synthetic Guest Debate",
+      "expected_verdict": "unrelated"
+    },
+    {
+      "id": "collective-holdout-acknowledged-change",
+      "category": "collective_scope",
+      "draft_speaker": "MAYA ORTIZ",
+      "draft_claim": "The panel once favored voluntary audits, but after the later debate we support mandatory independent audits.",
+      "prior_speaker": "PRIYA RAMAN",
+      "prior_claim": "Voluntary audits are inadequate; independent audits should be mandatory.",
+      "episode_id": 3005,
+      "episode_title": "Synthetic Position Change",
+      "expected_verdict": "consistent"
+    }
+  ]
+}

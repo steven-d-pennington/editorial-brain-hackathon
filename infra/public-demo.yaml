@@ -1,0 +1,333 @@
+AWSTemplateFormatVersion: '2010-09-09'
+Description: >
+  Editorial Brain Stage D anonymous read-only demo. Serves the static UI from a private S3 bucket
+  through CloudFront and exposes only allowlisted synthetic review runs through a disabled-by-default
+  Lambda Function URL. No VPC, NAT gateway, public write path, or custom domain is created.
+
+Parameters:
+  ProjectName:
+    Type: String
+    Default: editorial-brain
+    AllowedPattern: '[a-z0-9-]+'
+    MinLength: 3
+    MaxLength: 30
+
+  Environment:
+    Type: String
+    Default: demo
+    AllowedPattern: '[a-z0-9-]+'
+    MinLength: 2
+    MaxLength: 12
+
+  Owner:
+    Type: String
+    Default: Steven
+    AllowedPattern: '[A-Za-z0-9._-]+'
+    MinLength: 1
+    MaxLength: 40
+
+  PublicRunId:
+    Type: String
+    Default: ''
+    AllowedPattern: '^$|[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-5][0-9a-fA-F]{3}-[89aAbB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}'
+    Description: >
+      One frozen synthetic review run UUID. Empty fails closed and exposes no runs. Never place a
+      private-corpus run ID here.
+
+  ProducerJobsTableName:
+    Type: String
+    Default: ''
+    AllowedPattern: '^$|[A-Za-z0-9_.-]{3,255}'
+    Description: >
+      Existing Stage E canonical-job table. When configured, the report Lambda may read only the
+      current locked scenario key and promote its valid completed result over PublicRunId.
+
+  ReportReservedConcurrency:
+    Type: Number
+    Default: 0
+    MinValue: 0
+    MaxValue: 2
+    Description: >
+      Zero disables the anonymous report API. Raise to 1 only in a separately reviewed update after
+      the synthetic run, report-only database principal, secret, and exact public origin are verified.
+
+  LogRetentionDays:
+    Type: Number
+    Default: 14
+    AllowedValues: [1, 3, 5, 7, 14, 30, 60, 90]
+
+Conditions:
+  HasProducerJobsTable: !Not [!Equals [!Ref ProducerJobsTableName, '']]
+
+Resources:
+  # Deliberately not configured as an S3 website endpoint. CloudFront OAC keeps all four public
+  # access blocks enabled while still providing a public HTTPS viewer URL.
+  UiBucket:
+    Type: AWS::S3::Bucket
+    Properties:
+      BucketEncryption:
+        ServerSideEncryptionConfiguration:
+          - ServerSideEncryptionByDefault:
+              SSEAlgorithm: AES256
+      OwnershipControls:
+        Rules:
+          - ObjectOwnership: BucketOwnerEnforced
+      PublicAccessBlockConfiguration:
+        BlockPublicAcls: true
+        BlockPublicPolicy: true
+        IgnorePublicAcls: true
+        RestrictPublicBuckets: true
+      Tags:
+        - { Key: Project, Value: !Ref ProjectName }
+        - { Key: Environment, Value: !Ref Environment }
+        - { Key: Owner, Value: !Ref Owner }
+        - { Key: ManagedBy, Value: CloudFormation }
+
+  UiOriginAccessControl:
+    Type: AWS::CloudFront::OriginAccessControl
+    Properties:
+      OriginAccessControlConfig:
+        Description: !Sub '${ProjectName} private UI bucket access'
+        Name: !Sub '${ProjectName}-${Environment}-ui-oac-${AWS::AccountId}'
+        OriginAccessControlOriginType: s3
+        SigningBehavior: always
+        SigningProtocol: sigv4
+
+  UiCachePolicy:
+    Type: AWS::CloudFront::CachePolicy
+    Properties:
+      CachePolicyConfig:
+        Comment: Short cache for the small, frequently replaced hackathon demo UI.
+        DefaultTTL: 0
+        MaxTTL: 60
+        MinTTL: 0
+        Name: !Sub '${ProjectName}-${Environment}-ui-cache-${AWS::AccountId}'
+        ParametersInCacheKeyAndForwardedToOrigin:
+          CookiesConfig:
+            CookieBehavior: none
+          EnableAcceptEncodingBrotli: true
+          EnableAcceptEncodingGzip: true
+          HeadersConfig:
+            HeaderBehavior: none
+          QueryStringsConfig:
+            QueryStringBehavior: none
+
+  UiResponseHeadersPolicy:
+    Type: AWS::CloudFront::ResponseHeadersPolicy
+    Properties:
+      ResponseHeadersPolicyConfig:
+        Comment: Browser security headers for the anonymous synthetic demo.
+        Name: !Sub '${ProjectName}-${Environment}-ui-headers-${AWS::AccountId}'
+        SecurityHeadersConfig:
+          ContentSecurityPolicy:
+            ContentSecurityPolicy: !Sub >-
+              default-src 'self'; script-src 'self'; style-src 'self';
+              connect-src 'self' https://*.lambda-url.${AWS::Region}.on.aws
+              https://*.execute-api.${AWS::Region}.amazonaws.com
+              https://*.auth.${AWS::Region}.amazoncognito.com;
+              img-src 'self' data:; object-src 'none'; base-uri 'none'; frame-ancestors 'none'
+            Override: true
+          ContentTypeOptions:
+            Override: true
+          FrameOptions:
+            FrameOption: DENY
+            Override: true
+          ReferrerPolicy:
+            Override: true
+            ReferrerPolicy: strict-origin-when-cross-origin
+          StrictTransportSecurity:
+            AccessControlMaxAgeSec: 31536000
+            IncludeSubdomains: true
+            Override: true
+            Preload: true
+
+  UiDistribution:
+    Type: AWS::CloudFront::Distribution
+    Properties:
+      DistributionConfig:
+        Comment: !Sub '${ProjectName} anonymous synthetic review demo'
+        DefaultCacheBehavior:
+          AllowedMethods: [GET, HEAD]
+          CachedMethods: [GET, HEAD]
+          CachePolicyId: !Ref UiCachePolicy
+          Compress: true
+          ResponseHeadersPolicyId: !Ref UiResponseHeadersPolicy
+          TargetOriginId: private-ui-bucket
+          ViewerProtocolPolicy: redirect-to-https
+        DefaultRootObject: index.html
+        Enabled: true
+        HttpVersion: http2and3
+        IPV6Enabled: true
+        Origins:
+          - DomainName: !GetAtt UiBucket.RegionalDomainName
+            Id: private-ui-bucket
+            OriginAccessControlId: !Ref UiOriginAccessControl
+            S3OriginConfig:
+              OriginAccessIdentity: ''
+        PriceClass: PriceClass_100
+      Tags:
+        - { Key: Project, Value: !Ref ProjectName }
+        - { Key: Environment, Value: !Ref Environment }
+        - { Key: Owner, Value: !Ref Owner }
+        - { Key: ManagedBy, Value: CloudFormation }
+
+  UiBucketPolicy:
+    Type: AWS::S3::BucketPolicy
+    Properties:
+      Bucket: !Ref UiBucket
+      PolicyDocument:
+        Version: '2012-10-17'
+        Statement:
+          - Sid: AllowOnlyThisCloudFrontDistribution
+            Effect: Allow
+            Principal:
+              Service: cloudfront.amazonaws.com
+            Action: s3:GetObject
+            Resource: !Sub '${UiBucket.Arn}/*'
+            Condition:
+              StringEquals:
+                AWS:SourceArn: !Sub 'arn:${AWS::Partition}:cloudfront::${AWS::AccountId}:distribution/${UiDistribution}'
+          - Sid: DenyInsecureTransport
+            Effect: Deny
+            Principal: '*'
+            Action: 's3:*'
+            Resource:
+              - !GetAtt UiBucket.Arn
+              - !Sub '${UiBucket.Arn}/*'
+            Condition:
+              Bool:
+                'aws:SecureTransport': 'false'
+
+  # Separate from the ingest/review app credential. Populate only with a CockroachDB principal that
+  # has CONNECT, schema USAGE, and SELECT on the two report tables—no DML, DDL, role membership, or
+  # default privileges. This is a second recurring Secrets Manager secret and requires cost approval.
+  ReportDbSecret:
+    Type: AWS::SecretsManager::Secret
+    Properties:
+      Name: !Sub '${ProjectName}/report-db-connection'
+      Description: CockroachDB URL for the anonymous report-only SELECT principal.
+      SecretString: '{"DATABASE_URL":"UNSET-populate-report-readonly-secret"}'
+      Tags:
+        - { Key: Project, Value: !Ref ProjectName }
+        - { Key: Environment, Value: !Ref Environment }
+        - { Key: Owner, Value: !Ref Owner }
+        - { Key: ManagedBy, Value: CloudFormation }
+
+  ReportApiRole:
+    Type: AWS::IAM::Role
+    Properties:
+      AssumeRolePolicyDocument:
+        Version: '2012-10-17'
+        Statement:
+          - Effect: Allow
+            Principal:
+              Service: lambda.amazonaws.com
+            Action: sts:AssumeRole
+      Policies:
+        - PolicyName: report-api-read-only-runtime
+          PolicyDocument:
+            Version: '2012-10-17'
+            Statement:
+              - Effect: Allow
+                Action: secretsmanager:GetSecretValue
+                Resource: !Ref ReportDbSecret
+              - Effect: Allow
+                Action: [logs:CreateLogStream, logs:PutLogEvents]
+                Resource: !Sub 'arn:${AWS::Partition}:logs:${AWS::Region}:${AWS::AccountId}:log-group:/aws/lambda/${ProjectName}-report-api:*'
+              - !If
+                - HasProducerJobsTable
+                - Effect: Allow
+                  Action: dynamodb:GetItem
+                  Resource: !Sub 'arn:${AWS::Partition}:dynamodb:${AWS::Region}:${AWS::AccountId}:table/${ProducerJobsTableName}'
+                - !Ref AWS::NoValue
+      Tags:
+        - { Key: Project, Value: !Ref ProjectName }
+        - { Key: Environment, Value: !Ref Environment }
+        - { Key: Owner, Value: !Ref Owner }
+        - { Key: ManagedBy, Value: CloudFormation }
+
+  ReportLogGroup:
+    Type: AWS::Logs::LogGroup
+    Properties:
+      LogGroupName: !Sub '/aws/lambda/${ProjectName}-report-api'
+      RetentionInDays: !Ref LogRetentionDays
+      Tags:
+        - { Key: Project, Value: !Ref ProjectName }
+        - { Key: Environment, Value: !Ref Environment }
+        - { Key: Owner, Value: !Ref Owner }
+        - { Key: ManagedBy, Value: CloudFormation }
+
+  ReportFunction:
+    Type: AWS::Lambda::Function
+    DependsOn: ReportLogGroup
+    Properties:
+      Architectures: [x86_64]
+      Code: ../build/report
+      Description: Read-only projection of one frozen synthetic Editorial Brain review run.
+      Environment:
+        Variables:
+          DB_SECRET_ARN: !Ref ReportDbSecret
+          LOG_LEVEL: INFO
+          REPORT_PUBLIC_RUN_IDS: !Ref PublicRunId
+          REPORT_PRODUCER_JOBS_TABLE: !Ref ProducerJobsTableName
+          REPORT_UI_ORIGIN: !Sub 'https://${UiDistribution.DomainName}'
+      FunctionName: !Sub '${ProjectName}-report-api'
+      Handler: editorial_brain.report_api_handler.lambda_handler
+      MemorySize: 512
+      ReservedConcurrentExecutions: !Ref ReportReservedConcurrency
+      Role: !GetAtt ReportApiRole.Arn
+      Runtime: python3.12
+      Timeout: 15
+      Tags:
+        - { Key: Project, Value: !Ref ProjectName }
+        - { Key: Environment, Value: !Ref Environment }
+        - { Key: Owner, Value: !Ref Owner }
+        - { Key: ManagedBy, Value: CloudFormation }
+
+  ReportFunctionUrl:
+    Type: AWS::Lambda::Url
+    Properties:
+      AuthType: NONE
+      # CORS is emitted by report_api_handler after an exact REPORT_UI_ORIGIN match. Configuring
+      # Lambda URL CORS here as well duplicates Access-Control-Allow-Origin and browsers reject it.
+      InvokeMode: BUFFERED
+      TargetFunctionArn: !GetAtt ReportFunction.Arn
+
+  ReportFunctionUrlPermission:
+    Type: AWS::Lambda::Permission
+    Properties:
+      Action: lambda:InvokeFunctionUrl
+      FunctionName: !Ref ReportFunction
+      FunctionUrlAuthType: NONE
+      Principal: '*'
+
+  ReportFunctionInvokePermission:
+    Type: AWS::Lambda::Permission
+    Properties:
+      Action: lambda:InvokeFunction
+      FunctionName: !Ref ReportFunction
+      InvokedViaFunctionUrl: true
+      Principal: '*'
+
+Outputs:
+  UiBucketName:
+    Description: Deployment target for the locally built static UI. Not a public S3 endpoint.
+    Value: !Ref UiBucket
+  UiOrigin:
+    Description: Anonymous HTTPS demo origin. Live proof only after logged-out verification.
+    Value: !Sub 'https://${UiDistribution.DomainName}'
+  UiDistributionId:
+    Description: Used only for deployment verification and deliberate teardown.
+    Value: !Ref UiDistribution
+  ReportApiUrl:
+    Description: Anonymous read-only API URL injected into the public UI build.
+    Value: !GetAtt ReportFunctionUrl.FunctionUrl
+  ReportDbSecretArn:
+    Description: Used only by the protected DPAPI-to-Secrets Manager synchronization command.
+    Value: !Ref ReportDbSecret
+  ReportReservedConcurrency:
+    Value: !Ref ReportReservedConcurrency
+  PublicRunId:
+    Value: !Ref PublicRunId
+  LogRetentionDays:
+    Value: !Ref LogRetentionDays

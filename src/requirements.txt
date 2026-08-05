@@ -1,0 +1,10 @@
+# Lambda deployment dependencies (installed into build/ingest/ by `make build`).
+#
+# boto3 is deliberately absent: it ships in the Lambda Python runtime. Vendoring it would add
+# ~15 MB to every deploy for no benefit. Local dev installs it separately (see requirements-dev.txt).
+
+psycopg[binary]==3.2.3
+# The deployment package is cross-built from newer Python versions for Lambda Python 3.12. Pip can
+# evaluate psycopg's python_version < 3.13 marker against the host and omit this runtime dependency,
+# so keep it explicit rather than relying on the transitive environment marker.
+typing_extensions==4.15.0

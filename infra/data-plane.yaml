@@ -1,0 +1,367 @@
+AWSTemplateFormatVersion: '2010-09-09'
+Description: >
+  The Editorial Brain — data plane (S0-07). S3 buckets, the DB connection secret, and one
+  least-privilege IAM role per Lambda. Deployed before the compute stack; exports are consumed
+  by compute.yaml via ImportValue. Plain CloudFormation per ADR-001 (no SAM transform).
+
+Parameters:
+  ProjectName:
+    Type: String
+    Default: editorial-brain
+    Description: Prefix for resource names and export names.
+    AllowedPattern: '[a-z0-9-]+'
+    MinLength: 3
+    MaxLength: 40
+
+  Environment:
+    Type: String
+    Default: demo
+    Description: Deployment environment tag and naming context.
+    AllowedPattern: '[a-z0-9-]+'
+    MinLength: 2
+    MaxLength: 20
+
+  Owner:
+    Type: String
+    Default: Steven
+    Description: Resource owner tag (no email address or other personal identifier).
+    AllowedPattern: '[A-Za-z0-9._-]+'
+    MinLength: 1
+    MaxLength: 40
+
+  EmbedModelId:
+    Type: String
+    Default: amazon.titan-embed-text-v2:0
+    AllowedPattern: '[A-Za-z0-9._:/-]+'
+    MinLength: 3
+    MaxLength: 200
+    Description: >
+      Bedrock embedding model (ADR-002). Scopes the ingest role's bedrock:InvokeModel permission to
+      exactly this model. Changing it here without changing the Lambda env var will cause AccessDenied,
+      which is the intended failure mode — a silent model mismatch corrupts the vector space.
+
+  ExtractionModelId:
+    Type: String
+    Default: us.anthropic.claude-haiku-4-5-20251001-v1:0
+    AllowedPattern: '[A-Za-z0-9._:/-]+'
+    MinLength: 3
+    MaxLength: 200
+    Description: Exact account-supported inference profile used for extraction and adjudication.
+
+  ExtractionFoundationModelId:
+    Type: String
+    Default: anthropic.claude-haiku-4-5-20251001-v1:0
+    AllowedPattern: '[A-Za-z0-9._:/-]+'
+    MinLength: 3
+    MaxLength: 200
+    Description: Exact destination foundation model behind the extraction inference profile.
+
+  SynthesisModelId:
+    Type: String
+    Default: us.anthropic.claude-sonnet-5
+    AllowedPattern: '[A-Za-z0-9._:/-]+'
+    MinLength: 3
+    MaxLength: 200
+    Description: Exact account-supported inference profile used for report synthesis.
+
+  SynthesisFoundationModelId:
+    Type: String
+    Default: anthropic.claude-sonnet-5
+    AllowedPattern: '[A-Za-z0-9._:/-]+'
+    MinLength: 3
+    MaxLength: 200
+    Description: Exact destination foundation model behind the synthesis inference profile.
+
+Resources:
+
+  # ---------------------------------------------------------------------------
+  # Storage
+  # ---------------------------------------------------------------------------
+
+  # Scripts in (FR1: scripts/{show}/{episode_id}.md), reports out (FR7).
+  ScriptsBucket:
+    Type: AWS::S3::Bucket
+    UpdateReplacePolicy: Retain
+    DeletionPolicy: Retain   # holds the private corpus in production — never auto-delete
+    Properties:
+      BucketName: !Sub '${ProjectName}-scripts-${AWS::AccountId}-${AWS::Region}'
+      PublicAccessBlockConfiguration:
+        BlockPublicAcls: true
+        BlockPublicPolicy: true
+        IgnorePublicAcls: true
+        RestrictPublicBuckets: true
+      BucketEncryption:
+        ServerSideEncryptionConfiguration:
+          - ServerSideEncryptionByDefault:
+              SSEAlgorithm: AES256
+      VersioningConfiguration:
+        Status: Enabled
+      OwnershipControls:
+        Rules:
+          - ObjectOwnership: BucketOwnerEnforced
+      LifecycleConfiguration:
+        Rules:
+          - Id: expire-noncurrent-script-versions
+            Status: Enabled
+            NoncurrentVersionExpiration:
+              NoncurrentDays: 90
+      Tags:
+        - { Key: Project, Value: !Ref ProjectName }
+        - { Key: Environment, Value: !Ref Environment }
+        - { Key: Owner, Value: !Ref Owner }
+        - { Key: ManagedBy, Value: CloudFormation }
+
+  ScriptsBucketPolicy:
+    Type: AWS::S3::BucketPolicy
+    Properties:
+      Bucket: !Ref ScriptsBucket
+      PolicyDocument:
+        Version: '2012-10-17'
+        Statement:
+          - Sid: DenyInsecureTransport
+            Effect: Deny
+            Principal: '*'
+            Action: 's3:*'
+            Resource:
+              - !GetAtt ScriptsBucket.Arn
+              - !Sub '${ScriptsBucket.Arn}/*'
+            Condition:
+              Bool:
+                'aws:SecureTransport': 'false'
+
+  # Lambda deployment packages written by `aws cloudformation package` (ADR-001).
+  ArtifactsBucket:
+    Type: AWS::S3::Bucket
+    Properties:
+      BucketName: !Sub '${ProjectName}-artifacts-${AWS::AccountId}-${AWS::Region}'
+      PublicAccessBlockConfiguration:
+        BlockPublicAcls: true
+        BlockPublicPolicy: true
+        IgnorePublicAcls: true
+        RestrictPublicBuckets: true
+      BucketEncryption:
+        ServerSideEncryptionConfiguration:
+          - ServerSideEncryptionByDefault:
+              SSEAlgorithm: AES256
+      OwnershipControls:
+        Rules:
+          - ObjectOwnership: BucketOwnerEnforced
+      LifecycleConfiguration:
+        Rules:
+          - Id: expire-old-build-artifacts
+            Status: Enabled
+            ExpirationInDays: 30
+      Tags:
+        - { Key: Project, Value: !Ref ProjectName }
+        - { Key: Environment, Value: !Ref Environment }
+        - { Key: Owner, Value: !Ref Owner }
+        - { Key: ManagedBy, Value: CloudFormation }
+
+  ArtifactsBucketPolicy:
+    Type: AWS::S3::BucketPolicy
+    Properties:
+      Bucket: !Ref ArtifactsBucket
+      PolicyDocument:
+        Version: '2012-10-17'
+        Statement:
+          - Sid: DenyInsecureTransport
+            Effect: Deny
+            Principal: '*'
+            Action: 's3:*'
+            Resource:
+              - !GetAtt ArtifactsBucket.Arn
+              - !Sub '${ArtifactsBucket.Arn}/*'
+            Condition:
+              Bool:
+                'aws:SecureTransport': 'false'
+
+  # ---------------------------------------------------------------------------
+  # Secrets
+  # ---------------------------------------------------------------------------
+
+  # Created empty on purpose. PRD §9 forbids putting the connection string in code or in a CFN
+  # parameter with echo, so the value is written out-of-band by `make set-db-secret`.
+  DbSecret:
+    Type: AWS::SecretsManager::Secret
+    Properties:
+      Name: !Sub '${ProjectName}/db-connection'
+      Description: >
+        CockroachDB connection URL for the application SQL user. Populate with:
+        make set-db-secret DATABASE_URL='postgresql://...'
+      SecretString: '{"DATABASE_URL":"UNSET-run-make-set-db-secret"}'
+      Tags:
+        - { Key: Project, Value: !Ref ProjectName }
+        - { Key: Environment, Value: !Ref Environment }
+        - { Key: Owner, Value: !Ref Owner }
+        - { Key: ManagedBy, Value: CloudFormation }
+
+  # ---------------------------------------------------------------------------
+  # IAM — one role per Lambda (PRD §9: least privilege, separate roles).
+  # Review and report-API roles are created now, in Sprints 1–2 shape, so the compute stack can
+  # attach functions to them without touching the data plane again.
+  # ---------------------------------------------------------------------------
+
+  IngestRole:
+    Type: AWS::IAM::Role
+    Properties:
+      RoleName: !Sub '${ProjectName}-ingest-role'
+      AssumeRolePolicyDocument:
+        Version: '2012-10-17'
+        Statement:
+          - Effect: Allow
+            Principal: { Service: lambda.amazonaws.com }
+            Action: sts:AssumeRole
+      Tags:
+        - { Key: Project, Value: !Ref ProjectName }
+        - { Key: Environment, Value: !Ref Environment }
+        - { Key: Owner, Value: !Ref Owner }
+        - { Key: ManagedBy, Value: CloudFormation }
+      Policies:
+        - PolicyName: ingest-permissions
+          PolicyDocument:
+            Version: '2012-10-17'
+            Statement:
+              # Read scripts only. Ingest has no write path to S3 at all.
+              - Effect: Allow
+                Action: s3:GetObject
+                Resource: !Sub '${ScriptsBucket.Arn}/scripts/*'
+              - Effect: Allow
+                Action: s3:ListBucket
+                Resource: !GetAtt ScriptsBucket.Arn
+                Condition:
+                  StringLike:
+                    's3:prefix': 'scripts/*'
+              - Effect: Allow
+                Action: bedrock:InvokeModel
+                Resource: !Sub 'arn:${AWS::Partition}:bedrock:${AWS::Region}::foundation-model/${EmbedModelId}'
+              # Widened in Sprint 1 for claim extraction (FR4), which runs as part of ingest.
+              # Still narrower than the review role: no streaming, extraction only.
+              - Effect: Allow
+                Action: bedrock:InvokeModel
+                Resource:
+                  - !Sub 'arn:${AWS::Partition}:bedrock:us-east-1::foundation-model/${ExtractionFoundationModelId}'
+                  - !Sub 'arn:${AWS::Partition}:bedrock:us-east-2::foundation-model/${ExtractionFoundationModelId}'
+                  - !Sub 'arn:${AWS::Partition}:bedrock:us-west-2::foundation-model/${ExtractionFoundationModelId}'
+                  - !Sub 'arn:${AWS::Partition}:bedrock:${AWS::Region}:${AWS::AccountId}:inference-profile/${ExtractionModelId}'
+              - Effect: Allow
+                Action: secretsmanager:GetSecretValue
+                Resource: !Ref DbSecret
+              - Effect: Allow
+                Action: [logs:CreateLogStream, logs:PutLogEvents]
+                Resource: !Sub 'arn:${AWS::Partition}:logs:${AWS::Region}:${AWS::AccountId}:log-group:/aws/lambda/${ProjectName}-*:*'
+              - Effect: Allow
+                Action: sqs:SendMessage
+                Resource: !Sub 'arn:${AWS::Partition}:sqs:${AWS::Region}:${AWS::AccountId}:${ProjectName}-ingest-dlq'
+
+  ReviewRole:
+    Type: AWS::IAM::Role
+    Properties:
+      RoleName: !Sub '${ProjectName}-review-role'
+      AssumeRolePolicyDocument:
+        Version: '2012-10-17'
+        Statement:
+          - Effect: Allow
+            Principal: { Service: lambda.amazonaws.com }
+            Action: sts:AssumeRole
+      Tags:
+        - { Key: Project, Value: !Ref ProjectName }
+        - { Key: Environment, Value: !Ref Environment }
+        - { Key: Owner, Value: !Ref Owner }
+        - { Key: ManagedBy, Value: CloudFormation }
+      Policies:
+        - PolicyName: review-permissions
+          PolicyDocument:
+            Version: '2012-10-17'
+            Statement:
+              - Effect: Allow
+                Action: s3:GetObject
+                Resource:
+                  - !Sub '${ScriptsBucket.Arn}/scripts/*'
+                  - !Sub '${ScriptsBucket.Arn}/drafts/SAMPLE/1010-draft.md'
+                  - !Sub '${ScriptsBucket.Arn}/drafts/SAMPLE/1011-draft.md'
+              # Reviews write their report artifact (FR7) — and only there.
+              - Effect: Allow
+                Action: s3:PutObject
+                Resource: !Sub '${ScriptsBucket.Arn}/reports/*'
+              - Effect: Allow
+                Action: bedrock:InvokeModel
+                Resource: !Sub 'arn:${AWS::Partition}:bedrock:${AWS::Region}::foundation-model/${EmbedModelId}'
+              # Adjudication + synthesis models (Sprint 1). Exact verified inference profiles and
+              # their three cross-region destination foundation models are allowed below.
+              - Effect: Allow
+                Action: [bedrock:InvokeModel, bedrock:InvokeModelWithResponseStream]
+                Resource:
+                  - !Sub 'arn:${AWS::Partition}:bedrock:us-east-1::foundation-model/${ExtractionFoundationModelId}'
+                  - !Sub 'arn:${AWS::Partition}:bedrock:us-east-2::foundation-model/${ExtractionFoundationModelId}'
+                  - !Sub 'arn:${AWS::Partition}:bedrock:us-west-2::foundation-model/${ExtractionFoundationModelId}'
+                  - !Sub 'arn:${AWS::Partition}:bedrock:us-east-1::foundation-model/${SynthesisFoundationModelId}'
+                  - !Sub 'arn:${AWS::Partition}:bedrock:us-east-2::foundation-model/${SynthesisFoundationModelId}'
+                  - !Sub 'arn:${AWS::Partition}:bedrock:us-west-2::foundation-model/${SynthesisFoundationModelId}'
+                  - !Sub 'arn:${AWS::Partition}:bedrock:${AWS::Region}:${AWS::AccountId}:inference-profile/${ExtractionModelId}'
+                  - !Sub 'arn:${AWS::Partition}:bedrock:${AWS::Region}:${AWS::AccountId}:inference-profile/${SynthesisModelId}'
+              - Effect: Allow
+                Action: secretsmanager:GetSecretValue
+                Resource: !Ref DbSecret
+              - Effect: Allow
+                Action: [logs:CreateLogStream, logs:PutLogEvents]
+                Resource: !Sub 'arn:${AWS::Partition}:logs:${AWS::Region}:${AWS::AccountId}:log-group:/aws/lambda/${ProjectName}-*:*'
+              - Effect: Allow
+                Action: sqs:SendMessage
+                Resource: !Sub 'arn:${AWS::Partition}:sqs:${AWS::Region}:${AWS::AccountId}:${ProjectName}-review-dlq'
+
+  # Sprint 2. Read-only by construction (PRD §9: "no write path exposed publicly").
+  ReportApiRole:
+    Type: AWS::IAM::Role
+    Properties:
+      RoleName: !Sub '${ProjectName}-report-api-role'
+      AssumeRolePolicyDocument:
+        Version: '2012-10-17'
+        Statement:
+          - Effect: Allow
+            Principal: { Service: lambda.amazonaws.com }
+            Action: sts:AssumeRole
+      Tags:
+        - { Key: Project, Value: !Ref ProjectName }
+        - { Key: Environment, Value: !Ref Environment }
+        - { Key: Owner, Value: !Ref Owner }
+        - { Key: ManagedBy, Value: CloudFormation }
+      Policies:
+        - PolicyName: report-api-permissions
+          PolicyDocument:
+            Version: '2012-10-17'
+            Statement:
+              - Effect: Allow
+                Action: s3:GetObject
+                Resource: !Sub '${ScriptsBucket.Arn}/reports/*'
+              - Effect: Allow
+                Action: secretsmanager:GetSecretValue
+                Resource: !Ref DbSecret
+              - Effect: Allow
+                Action: [logs:CreateLogStream, logs:PutLogEvents]
+                Resource: !Sub 'arn:${AWS::Partition}:logs:${AWS::Region}:${AWS::AccountId}:log-group:/aws/lambda/${ProjectName}-*:*'
+
+Outputs:
+  ScriptsBucketName:
+    Value: !Ref ScriptsBucket
+    Export: { Name: !Sub '${ProjectName}-scripts-bucket' }
+  ArtifactsBucketName:
+    Value: !Ref ArtifactsBucket
+    Export: { Name: !Sub '${ProjectName}-artifacts-bucket' }
+  DbSecretArn:
+    Value: !Ref DbSecret
+    Export: { Name: !Sub '${ProjectName}-db-secret-arn' }
+  IngestRoleArn:
+    Value: !GetAtt IngestRole.Arn
+    Export: { Name: !Sub '${ProjectName}-ingest-role-arn' }
+  ReviewRoleArn:
+    Value: !GetAtt ReviewRole.Arn
+    Export: { Name: !Sub '${ProjectName}-review-role-arn' }
+  ReportApiRoleArn:
+    Value: !GetAtt ReportApiRole.Arn
+    Export: { Name: !Sub '${ProjectName}-report-api-role-arn' }
+  ScriptsVersionRetentionDays:
+    Description: Noncurrent scripts-bucket version retention configured by this template.
+    Value: 90
+  ArtifactRetentionDays:
+    Description: Current build-artifact retention configured by this template.
+    Value: 30

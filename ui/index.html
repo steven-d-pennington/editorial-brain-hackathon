@@ -1,0 +1,252 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <meta name="description" content="Editorial Brain review findings with source and audit traceability.">
+    <meta id="api-base" name="editorial-api-base" content="">
+    <meta id="producer-api-base" name="editorial-producer-api-base" content="">
+    <meta id="cognito-domain" name="editorial-cognito-domain" content="">
+    <meta id="cognito-client-id" name="editorial-cognito-client-id" content="">
+    <title>Editorial Brain — Review desk</title>
+    <link rel="stylesheet" href="styles.css">
+    <script src="app.js" defer></script>
+  </head>
+  <body>
+    <a class="skip-link" href="#workspace">Skip to review workspace</a>
+    <header class="masthead">
+      <div>
+        <p class="eyebrow">Editorial memory / review desk</p>
+        <h1>Editorial Brain</h1>
+      </div>
+      <div class="masthead-status" aria-label="Demo status">
+        <span class="status-dot" aria-hidden="true"></span>
+        <span>Read-only synthetic demo</span>
+      </div>
+    </header>
+
+    <div id="source-notice" class="source-notice" role="status">
+      Loading the read-only report source…
+    </div>
+
+    <section id="producer-demo" class="producer-demo" aria-labelledby="producer-heading" hidden>
+      <div class="producer-intro">
+        <div>
+          <p class="section-kicker">Try the workflow</p>
+          <h2 id="producer-heading">Submit a locked sample review</h2>
+          <p>
+            See how a producer sends one known synthetic draft through Editorial Brain without
+            exposing an arbitrary public upload or prompt surface.
+          </p>
+        </div>
+        <span class="boundary-chip">Immutable synthetic input</span>
+      </div>
+
+      <ol class="judge-path" aria-label="Suggested demo path">
+        <li>
+          <span>1</span>
+          <div><strong>See the result</strong><small>A completed synthetic review is ready below.</small></div>
+        </li>
+        <li>
+          <span>2</span>
+          <div><strong>Inspect the memory</strong><small>Open a finding and compare it with the cited episode.</small></div>
+        </li>
+        <li>
+          <span>3</span>
+          <div>
+            <strong id="judge-action-label">Run it live — optional</strong>
+            <small id="judge-action-detail">Sign in to launch the one locked sample.</small>
+          </div>
+        </li>
+      </ol>
+
+      <section class="memory-receipt" aria-labelledby="memory-receipt-heading">
+        <div class="memory-receipt-heading">
+          <div>
+            <p class="section-kicker">Synthetic archive receipt</p>
+            <h3 id="memory-receipt-heading">How this memory was built</h3>
+          </div>
+          <span class="boundary-chip">Read-only evidence</span>
+        </div>
+        <ol class="memory-path" aria-label="Synthetic archive ingestion path">
+          <li><strong>Public synthetic episodes</strong><span>Known, reviewable fixture</span></li>
+          <li><strong>Private S3 archive</strong><span>Not a public upload surface</span></li>
+          <li><strong>Ingest Lambda</strong><span>Parses and prepares memory</span></li>
+          <li><strong>Amazon Bedrock</strong><span>Embeddings and claim extraction</span></li>
+          <li><strong>CockroachDB memory</strong><span>Retrieval-ready editorial history</span></li>
+        </ol>
+        <dl class="memory-facts">
+          <div><dt>Archive</dt><dd>9 episodes</dd></div>
+          <div><dt>Prepared</dt><dd>117 segments</dd></div>
+          <div><dt>Extracted</dt><dd>115 claims</dd></div>
+          <div><dt>Indexed</dt><dd>2 vector indexes</dd></div>
+        </dl>
+        <p class="memory-models">
+          <strong>Models used by the locked synthetic demo:</strong> Titan Text Embeddings V2
+          (1024 dimensions) and Claude Haiku 4.5 for claim extraction and adjudication.
+        </p>
+        <p class="memory-boundary">
+          <strong>Evidence boundary:</strong> the path and configuration are <em>Source</em> from
+          the implementation. The archive, segment, claim, and index totals are sanitized
+          <em>Live proof</em> from a synthetic-only run. This viewer cannot upload material or
+          start ingestion.
+        </p>
+      </section>
+
+      <div id="producer-auth" class="producer-auth" hidden>
+        <div>
+          <p class="section-kicker">Judge access</p>
+          <h3 id="producer-auth-heading">Sign in to run the sample</h3>
+          <p id="producer-auth-message">
+            The review launcher is private. Its shared judge account can run only the pinned
+            synthetic scenario below.
+          </p>
+        </div>
+        <div class="producer-auth-actions">
+          <button id="producer-sign-in" class="primary-action" type="button">Sign in</button>
+          <button id="producer-sign-out" class="secondary-action" type="button" hidden>Sign out</button>
+        </div>
+      </div>
+
+      <div id="completed-replay" class="completed-replay" hidden>
+        <div>
+          <p class="section-kicker">Completed execution</p>
+          <h3 id="completed-replay-heading">Replay the completed workflow</h3>
+          <p id="completed-replay-message">
+            Walk through the recorded stages without starting another review or model call.
+          </p>
+        </div>
+        <button id="producer-replay" class="primary-action" type="button">Replay workflow</button>
+      </div>
+
+      <form id="producer-form" class="producer-form" hidden>
+        <div class="producer-fields">
+          <label>
+            Show
+            <input id="producer-show" type="text" readonly>
+          </label>
+          <label>
+            Draft
+            <input id="producer-title" type="text" readonly>
+          </label>
+          <label>
+            Archive memory
+            <input id="producer-archive" type="text" readonly>
+          </label>
+          <label>
+            Checks
+            <input id="producer-checks" type="text" readonly>
+          </label>
+        </div>
+        <label class="producer-preview-label">
+          Input preview
+          <textarea id="producer-preview" rows="4" readonly></textarea>
+        </label>
+        <div class="producer-submit-row">
+          <p id="producer-integrity" class="producer-integrity"></p>
+          <button id="producer-submit" class="primary-action" type="submit">Run sample review</button>
+        </div>
+      </form>
+
+      <section id="workflow-progress" class="workflow-progress" aria-labelledby="workflow-heading" hidden>
+        <div class="workflow-heading-row">
+          <div>
+            <p class="section-kicker">Sanitized execution timeline</p>
+            <h3 id="workflow-heading">Preparing the sample review</h3>
+          </div>
+          <span id="workflow-mode" class="boundary-chip replay">Synthetic fixture replay</span>
+        </div>
+        <p id="workflow-notice" class="workflow-notice" role="status" aria-live="polite"></p>
+        <section id="workflow-telemetry" class="workflow-telemetry" aria-label="Live review telemetry" hidden>
+          <div class="telemetry-primary">
+            <div>
+              <span class="telemetry-label">Active work</span>
+              <strong id="telemetry-activity">Preparing the review</strong>
+            </div>
+            <div>
+              <span class="telemetry-label">Editorial memory</span>
+              <strong id="telemetry-memory">Synthetic archive ready</strong>
+            </div>
+          </div>
+          <dl class="telemetry-details">
+            <div><dt>Model</dt><dd id="telemetry-model">Not called yet</dd></div>
+            <div><dt>Model calls</dt><dd id="telemetry-calls">0</dd></div>
+            <div><dt>Token usage</dt><dd id="telemetry-tokens">0 in / 0 out</dd></div>
+            <div><dt>Provider time</dt><dd id="telemetry-latency">0s</dd></div>
+            <div><dt>Recovered retries</dt><dd id="telemetry-retries">0</dd></div>
+            <div><dt>Reasoning</dt><dd id="telemetry-reasoning">Standard · no extended thinking</dd></div>
+            <div><dt>Last update</dt><dd id="telemetry-updated">Waiting for first update</dd></div>
+          </dl>
+          <p class="telemetry-boundary">Safe operational totals only. Prompts, draft text, model responses, and hidden reasoning are never streamed here.</p>
+        </section>
+        <ol id="workflow-stages" class="workflow-stages"></ol>
+        <button id="open-findings" class="secondary-action" type="button" hidden>Open findings</button>
+      </section>
+    </section>
+
+    <div id="report-context" class="report-context previous" role="status" aria-live="polite">
+      <span class="report-context-label">Completed example</span>
+      <span id="report-context-message">
+        A different locked sample is ready above. Run it to add a second review.
+      </span>
+    </div>
+
+    <main id="workspace" class="workspace" tabindex="-1">
+      <section class="runs-panel" aria-labelledby="runs-heading">
+        <div class="panel-heading">
+          <div>
+            <p class="section-kicker">Archive</p>
+            <h2 id="runs-heading">Review runs</h2>
+          </div>
+          <span id="run-count" class="count-pill">—</span>
+        </div>
+        <div id="runs-state" class="state-card">Loading review runs…</div>
+        <div id="runs-list" class="runs-list" aria-live="polite"></div>
+      </section>
+
+      <section class="queue-panel" aria-labelledby="queue-heading">
+        <div id="run-header" class="run-header">
+          <p class="section-kicker">Selected review</p>
+          <h2 id="queue-heading">Choose a review run</h2>
+          <p class="muted">The finding queue will appear here.</p>
+        </div>
+
+        <div id="filters" class="filters" hidden>
+          <label>
+            Severity
+            <select id="severity-filter">
+              <option value="all">All severities</option>
+              <option value="error">Errors</option>
+              <option value="warn">Warnings</option>
+              <option value="info">Information</option>
+            </select>
+          </label>
+          <label>
+            Check
+            <select id="check-filter">
+              <option value="all">All checks</option>
+              <option value="C1">C1 continuity</option>
+              <option value="C2">C2 contradiction</option>
+              <option value="C4">C4 style</option>
+            </select>
+          </label>
+        </div>
+
+        <div id="queue-state" class="state-card">No run selected.</div>
+        <div id="finding-list" class="finding-list" aria-live="polite"></div>
+      </section>
+
+      <aside class="detail-panel" aria-labelledby="detail-heading">
+        <div id="finding-detail" class="detail-empty">
+          <p class="section-kicker">Finding trace</p>
+          <h2 id="detail-heading">Select a finding</h2>
+          <p>Open an editorial finding to inspect its source and the evidence actually recorded.</p>
+        </div>
+      </aside>
+    </main>
+
+    <noscript>
+      <p class="noscript">This local report viewer requires JavaScript to request the read-only API.</p>
+    </noscript>
+  </body>
+</html>

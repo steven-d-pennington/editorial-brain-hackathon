@@ -1,0 +1,76 @@
+{
+  "_comment": [
+    "Known-answer retrieval set for S0-13 (scripts/retrieval_check.py).",
+    "Each query is phrased the way a draft passage would be phrased -- not with the corpus's own",
+    "wording -- because that is the real retrieval task: matching a NEW draft against prior",
+    "episodes. Queries that just quote the corpus back at itself measure nothing.",
+    "expect_episode_id is the episode that must appear in the top-k results.",
+    "Acceptance thresholds and measured results are in docs/EVALUATION.md."
+  ],
+  "queries": [
+    {
+      "id": "q01",
+      "query": "A European port automated its container terminal and the union negotiated retraining money in advance of the equipment arriving.",
+      "expect_episode_id": 1004,
+      "planted_continuity": true,
+      "note": "C1-1 source. Must retrieve, or the demo's headline catch fails."
+    },
+    {
+      "id": "q02",
+      "query": "When do the high-risk obligations in the European AI regulation actually become enforceable?",
+      "expect_episode_id": 1006,
+      "planted_continuity": true,
+      "note": "C2-1 source. Retrieval must surface the August 2026 claim."
+    },
+    {
+      "id": "q03",
+      "query": "Should third-party model audits be required by law or left to companies to do voluntarily?",
+      "expect_episode_id": 1002,
+      "planted_continuity": true,
+      "note": "C2-2 primary source."
+    },
+    {
+      "id": "q04",
+      "query": "A panelist admits on air that they have changed their mind about audit regulation.",
+      "expect_episode_id": 1007,
+      "planted_continuity": true,
+      "note": "C2-2 secondary source. Retrieving only 1002 and missing this produces a wrong adjudication."
+    },
+    {
+      "id": "q05",
+      "query": "Generating fake training data does not answer the question of where the original data came from.",
+      "expect_episode_id": 1005,
+      "note": "Priya's provenance-laundering argument, paraphrased."
+    },
+    {
+      "id": "q06",
+      "query": "Vendors choose which evaluation to report, so a good score is a marketing claim rather than a measurement.",
+      "expect_episode_id": 1001,
+      "note": "Benchmark critique, paraphrased."
+    },
+    {
+      "id": "q07",
+      "query": "Using one model to check another model's output is not a real independent review because they fail the same way.",
+      "expect_episode_id": 1003,
+      "note": "Correlated failure argument."
+    },
+    {
+      "id": "q08",
+      "query": "Companies are shrinking teams through hiring freezes and attrition instead of announcing job cuts.",
+      "expect_episode_id": 1009,
+      "note": "Quiet layoffs thesis."
+    },
+    {
+      "id": "q09",
+      "query": "Safety documentation gets written to satisfy lawyers and then nobody in procurement ever opens it.",
+      "expect_episode_id": 1008,
+      "note": "Model card critique."
+    },
+    {
+      "id": "q10",
+      "query": "If a clinician follows a model's recommendation and the patient is harmed, who is legally responsible?",
+      "expect_episode_id": 1007,
+      "note": "Liability gap framing."
+    }
+  ]
+}

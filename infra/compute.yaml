@@ -1,0 +1,298 @@
+AWSTemplateFormatVersion: '2010-09-09'
+Description: >
+  The Editorial Brain — compute (S0-08, S1-10). The ingest and review Lambdas, their log groups,
+  and async DLQs. Depends on the data-plane stack for buckets, secret, and roles.
+
+  Deployed via `aws cloudformation package` (ADR-001): the Code property below is a local
+  directory path that package rewrites into an S3 location. Run `make build` first.
+
+Parameters:
+  ProjectName:
+    Type: String
+    Default: editorial-brain
+    AllowedPattern: '[a-z0-9-]+'
+    MinLength: 3
+    MaxLength: 40
+
+  Environment:
+    Type: String
+    Default: demo
+    AllowedPattern: '[a-z0-9-]+'
+    MinLength: 2
+    MaxLength: 20
+
+  Owner:
+    Type: String
+    Default: Steven
+    AllowedPattern: '[A-Za-z0-9._-]+'
+    MinLength: 1
+    MaxLength: 40
+
+  EmbedModelId:
+    Type: String
+    Default: amazon.titan-embed-text-v2:0
+    AllowedPattern: '[A-Za-z0-9._:/-]+'
+    MinLength: 3
+    MaxLength: 200
+    Description: Must match the value the data-plane stack scoped the IAM policy to (ADR-002).
+
+  EmbedDim:
+    Type: Number
+    Default: 1024
+    MinValue: 1
+    MaxValue: 4096
+    Description: >
+      Embedding dimension. Must equal the VECTOR(n) width in infra/schema.sql — the ingest handler
+      asserts this at startup and refuses to run on a mismatch rather than writing bad vectors.
+
+  ChunkMaxTokens:
+    Type: Number
+    Default: 512
+    MinValue: 64
+    MaxValue: 8192
+    Description: Max tokens per segment chunk (FR2, configurable).
+
+  ChunkOverlapTokens:
+    Type: Number
+    Default: 64
+    MinValue: 0
+    MaxValue: 4096
+    Description: Token overlap between consecutive chunks of one long speaker turn (FR2).
+
+  EmbedBatchSize:
+    Type: Number
+    Default: 16
+    MinValue: 1
+    MaxValue: 100
+    Description: Bounded embedding batch size (PRD §9 cost guardrails).
+
+  ReservedConcurrency:
+    Type: Number
+    Default: 0
+    MinValue: 0
+    MaxValue: 10
+    Description: >
+      Zero deploys both functions disabled for the new-account safety gate. After an approved Lambda
+      account-quota increase, update this to 2 to cap parallel work (PRD §9) and protect the
+      CockroachDB connection budget. Reserved concurrency has no additional charge.
+
+  LogRetentionDays:
+    Type: Number
+    Default: 14
+    AllowedValues: [1, 3, 5, 7, 14, 30, 60, 90, 180, 365]
+
+  LogLevel:
+    Type: String
+    Default: INFO
+    AllowedValues: [DEBUG, INFO, WARNING, ERROR]
+
+  # --- Sprint 1: review agent -------------------------------------------------
+  ExtractionModelId:
+    Type: String
+    Default: us.anthropic.claude-haiku-4-5-20251001-v1:0
+    AllowedPattern: '[A-Za-z0-9._:/-]+'
+    MinLength: 3
+    MaxLength: 200
+    Description: >
+      Haiku-class model for claim extraction and contradiction adjudication (PRD §7 — volume work).
+      Verify availability in this account and region with `make check-models` before deploying;
+      Bedrock model access and inference-profile requirements vary by account.
+
+  SynthesisModelId:
+    Type: String
+    Default: us.anthropic.claude-sonnet-5
+    AllowedPattern: '[A-Za-z0-9._:/-]+'
+    MinLength: 3
+    MaxLength: 200
+    Description: Claude Sonnet 5 system-defined inference profile reserved for report synthesis.
+
+  C1SimilarityThreshold:
+    Type: String
+    Default: '0.60'
+    AllowedPattern: '^(0(\.[0-9]+)?|1(\.0+)?)$'
+    Description: Continuity flag threshold, cosine (ADR-004).
+
+  C2SimilarityThreshold:
+    Type: String
+    Default: '0.36'
+    AllowedPattern: '^(0(\.[0-9]+)?|1(\.0+)?)$'
+    Description: >
+      Contradiction retrieval threshold, cosine (ADR-004). Deliberately lower than C1 — this filters
+      candidates for the LLM adjudicator, it does not decide anything.
+
+  C2TopK:
+    Type: Number
+    Default: 5
+    MinValue: 3
+    MaxValue: 50
+    Description: >
+      Prior claims retrieved per draft claim. Minimum 3 per ADR-004: the planted audit contradiction
+      needs two sources retrieved, and fewer produces a defensible but wrong verdict.
+
+  TimeBudgetMarginMs:
+    Type: Number
+    Default: 60000
+    MinValue: 10000
+    MaxValue: 300000
+    Description: Park the run when less than this remains, rather than being killed mid-call (ADR-003).
+
+  ProducerJobsTableName:
+    Type: String
+    Default: ''
+    AllowedPattern: '^$|[A-Za-z0-9_.-]{3,255}'
+    Description: >
+      Optional Stage E control table. Empty leaves the producer workflow disconnected; the Stage E
+      stack grants the review role access only to its exact table when configured.
+
+Resources:
+
+  # Failed async invocations land here instead of vanishing (PRD §9: DLQ on async invocations).
+  IngestDlq:
+    Type: AWS::SQS::Queue
+    Properties:
+      QueueName: !Sub '${ProjectName}-ingest-dlq'
+      MessageRetentionPeriod: 1209600   # 14 days
+      SqsManagedSseEnabled: true
+      Tags:
+        - { Key: Project, Value: !Ref ProjectName }
+        - { Key: Environment, Value: !Ref Environment }
+        - { Key: Owner, Value: !Ref Owner }
+        - { Key: ManagedBy, Value: CloudFormation }
+
+  # Declared explicitly so retention is managed and the group is deleted with the stack.
+  # Lambda would otherwise create it implicitly with never-expire retention.
+  IngestLogGroup:
+    Type: AWS::Logs::LogGroup
+    Properties:
+      LogGroupName: !Sub '/aws/lambda/${ProjectName}-ingest'
+      RetentionInDays: !Ref LogRetentionDays
+      Tags:
+        - { Key: Project, Value: !Ref ProjectName }
+        - { Key: Environment, Value: !Ref Environment }
+        - { Key: Owner, Value: !Ref Owner }
+        - { Key: ManagedBy, Value: CloudFormation }
+
+  IngestFunction:
+    Type: AWS::Lambda::Function
+    DependsOn: IngestLogGroup
+    Properties:
+      FunctionName: !Sub '${ProjectName}-ingest'
+      Description: Parse episode scripts from S3, embed segments via Bedrock, write to CockroachDB (FR1-FR6).
+      Runtime: python3.12
+      Handler: editorial_brain.ingest_handler.lambda_handler
+      # Local path — rewritten by `aws cloudformation package`. Built by `make build`.
+      Code: ../build/ingest
+      Role:
+        Fn::ImportValue: !Sub '${ProjectName}-ingest-role-arn'
+      Timeout: 900          # 15 min: batch backfill of the sample corpus runs in one invocation
+      MemorySize: 1024      # CPU scales with memory; embedding calls are latency-bound, not CPU-bound
+      ReservedConcurrentExecutions: !Ref ReservedConcurrency
+      DeadLetterConfig:
+        TargetArn: !GetAtt IngestDlq.Arn
+      Tags:
+        - { Key: Project, Value: !Ref ProjectName }
+        - { Key: Environment, Value: !Ref Environment }
+        - { Key: Owner, Value: !Ref Owner }
+        - { Key: ManagedBy, Value: CloudFormation }
+      Environment:
+        Variables:
+          DB_SECRET_ARN:
+            Fn::ImportValue: !Sub '${ProjectName}-db-secret-arn'
+          SCRIPTS_BUCKET:
+            Fn::ImportValue: !Sub '${ProjectName}-scripts-bucket'
+          BEDROCK_EMBED_MODEL_ID: !Ref EmbedModelId
+          EMBED_DIM: !Ref EmbedDim
+          EMBED_BATCH_SIZE: !Ref EmbedBatchSize
+          CHUNK_MAX_TOKENS: !Ref ChunkMaxTokens
+          CHUNK_OVERLAP_TOKENS: !Ref ChunkOverlapTokens
+          # Claim extraction (FR4) runs during ingest, so ingest needs the text model too.
+          BEDROCK_EXTRACTION_MODEL_ID: !Ref ExtractionModelId
+          EXTRACT_CLAIMS: 'true'
+          LOG_LEVEL: !Ref LogLevel
+
+  # ---------------------------------------------------------------------------
+  # Review agent (S1-10). Single function with checkpoint resume, per ADR-003 —
+  # no Step Functions: the checkpoint machinery is required regardless, and an
+  # orchestrator would sit on top of it rather than replace it.
+  # ---------------------------------------------------------------------------
+
+  ReviewDlq:
+    Type: AWS::SQS::Queue
+    Properties:
+      QueueName: !Sub '${ProjectName}-review-dlq'
+      MessageRetentionPeriod: 1209600
+      SqsManagedSseEnabled: true
+      Tags:
+        - { Key: Project, Value: !Ref ProjectName }
+        - { Key: Environment, Value: !Ref Environment }
+        - { Key: Owner, Value: !Ref Owner }
+        - { Key: ManagedBy, Value: CloudFormation }
+
+  ReviewLogGroup:
+    Type: AWS::Logs::LogGroup
+    Properties:
+      LogGroupName: !Sub '/aws/lambda/${ProjectName}-review'
+      RetentionInDays: !Ref LogRetentionDays
+      Tags:
+        - { Key: Project, Value: !Ref ProjectName }
+        - { Key: Environment, Value: !Ref Environment }
+        - { Key: Owner, Value: !Ref Owner }
+        - { Key: ManagedBy, Value: CloudFormation }
+
+  ReviewFunction:
+    Type: AWS::Lambda::Function
+    DependsOn: ReviewLogGroup
+    Properties:
+      FunctionName: !Sub '${ProjectName}-review'
+      Description: Review a draft against the archive — C1 continuity, C2 contradiction, C4 style (FR7, FR8).
+      Runtime: python3.12
+      Handler: editorial_brain.review_handler.lambda_handler
+      Code: ../build/ingest   # one package, two handlers — same dependencies, half the upload
+      Role:
+        Fn::ImportValue: !Sub '${ProjectName}-review-role-arn'
+      Timeout: 900
+      MemorySize: 1024
+      ReservedConcurrentExecutions: !Ref ReservedConcurrency
+      DeadLetterConfig:
+        TargetArn: !GetAtt ReviewDlq.Arn
+      Tags:
+        - { Key: Project, Value: !Ref ProjectName }
+        - { Key: Environment, Value: !Ref Environment }
+        - { Key: Owner, Value: !Ref Owner }
+        - { Key: ManagedBy, Value: CloudFormation }
+      Environment:
+        Variables:
+          DB_SECRET_ARN:
+            Fn::ImportValue: !Sub '${ProjectName}-db-secret-arn'
+          SCRIPTS_BUCKET:
+            Fn::ImportValue: !Sub '${ProjectName}-scripts-bucket'
+          BEDROCK_EMBED_MODEL_ID: !Ref EmbedModelId
+          EMBED_DIM: !Ref EmbedDim
+          EMBED_BATCH_SIZE: !Ref EmbedBatchSize
+          CHUNK_MAX_TOKENS: !Ref ChunkMaxTokens
+          CHUNK_OVERLAP_TOKENS: !Ref ChunkOverlapTokens
+          BEDROCK_EXTRACTION_MODEL_ID: !Ref ExtractionModelId
+          BEDROCK_ADJUDICATION_MODEL_ID: !Ref ExtractionModelId
+          BEDROCK_SYNTHESIS_MODEL_ID: !Ref SynthesisModelId
+          C1_SIMILARITY_THRESHOLD: !Ref C1SimilarityThreshold
+          C2_SIMILARITY_THRESHOLD: !Ref C2SimilarityThreshold
+          C2_TOP_K: !Ref C2TopK
+          TIME_BUDGET_MARGIN_MS: !Ref TimeBudgetMarginMs
+          PRODUCER_JOB_TABLE: !Ref ProducerJobsTableName
+          LOG_LEVEL: !Ref LogLevel
+
+Outputs:
+  IngestFunctionName:
+    Value: !Ref IngestFunction
+    Export: { Name: !Sub '${ProjectName}-ingest-function' }
+  ReviewFunctionName:
+    Value: !Ref ReviewFunction
+    Export: { Name: !Sub '${ProjectName}-review-function' }
+  LogRetentionDays:
+    Value: !Ref LogRetentionDays
+  DlqMessageRetentionSeconds:
+    Value: 1209600
+  ReservedConcurrency:
+    Value: !Ref ReservedConcurrency
+  ProducerJobsTableName:
+    Value: !Ref ProducerJobsTableName
