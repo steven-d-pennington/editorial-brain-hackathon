@@ -14,9 +14,10 @@ or public write path.
 1. Open the completed example and select a finding.
 2. Compare the finding with its cited prior episode, segment, and available audit context.
 3. Optionally sign in with the judge credentials supplied through the hackathon testing
-   instructions and run the one immutable synthetic sample.
-4. Watch the bounded workflow progress, then open the newly produced review beside the earlier
-   example. The two runs use different drafts so the result is visibly new.
+   instructions. Your browser session receives one complete, immutable script from a 12-script
+   synthetic library.
+4. Run that assigned script once, watch the bounded workflow progress, then open the newly produced
+   review beside the earlier examples. The global campaign stops after 30 accepted executions.
 
 The checks shown in the demo are:
 
@@ -55,21 +56,24 @@ flowchart LR
     F --> G["Review run and report"]
     G --> H["Read-only report API"]
     H --> I["CloudFront static UI"]
-    J["Authenticated locked-sample launcher"] --> F
+    J["Authenticated assigned-sample launcher"] --> F
 ```
 
 The initial AWS design deliberately stays outside a VPC and has no NAT gateway. Private S3
 buckets, least-privilege IAM roles, Secrets Manager, bounded Lambda concurrency, retention rules,
-and a fixed synthetic producer scenario constrain the demo surface.
+an integrity-checked synthetic registry, one execution per visitor capability, and an atomic
+30-execution campaign cap constrain the demo surface.
 
 ## Proof at a glance
 
 - Synthetic archive: **9 episodes, 117 segments, and 115 extracted claims**.
 - Embeddings: Amazon Titan Text Embeddings V2, 1,024 dimensions.
 - Ten-query retrieval benchmark: **hit@1 0.80, hit@5 1.00, MRR 0.875**.
-- Local validation: **463 automated tests**, corpus dry run, and CloudFormation lint.
-- Public workflow: a completed reference report plus a different locked sample that runs through
-  the live workflow and produces four planted findings.
+- Local validation: **480 automated tests**, corpus dry run, registry integrity checks, and
+  CloudFormation lint.
+- Public workflow: completed reference reports plus one of 12 assigned immutable scripts running
+  through the live workflow. One campaign run and its idempotent retry have been verified end to
+  end; the counter is hard-capped at 30 accepted executions.
 
 These numbers describe the named synthetic evaluation, not general production accuracy. The
 finding trace is intentionally labeled partial where ordered candidate sets, reviewer lifecycle,
@@ -113,7 +117,7 @@ Never commit that connection string.
 ## Repository map
 
 - `src/editorial_brain/` — ingestion, retrieval, review checks, audit, and report projection
-- `ui/` — framework-free static review and locked-sample interface
+- `ui/` — framework-free static review and assigned-sample interface
 - `infra/` — CloudFormation for the data, compute, public-read, and authenticated-demo stages
 - `sample-corpus/` — fully synthetic public episodes, drafts, rules, and retrieval queries
 - `scripts/` — local ingestion, evaluation, build, demo, and deployment-support commands

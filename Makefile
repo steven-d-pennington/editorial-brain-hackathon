@@ -35,6 +35,8 @@ COGNITO_CLIENT_ID ?=
 AUTH_DOMAIN_PREFIX ?= editorial-brain-judge-demo
 PINNED_DRAFT_SHA256 ?=
 STAGE_E_ENABLED ?= false
+STAGE_F_ENABLED ?= false
+CAMPAIGN_MAX_EXECUTIONS ?= 30
 JOB_RETENTION_DAYS ?= 60
 PRODUCER_JOBS_TABLE ?=
 EXTRACTION_MODEL            ?= us.anthropic.claude-haiku-4-5-20251001-v1:0
@@ -93,8 +95,9 @@ build-report: build  ## Build the future read-only report Lambda package locally
 	@echo ">> built $(REPORT_BUILD_DIR)"
 
 .PHONY: build-producer
-build-producer: build  ## Build the authenticated Stage E adapter package locally
+build-producer: build  ## Build the authenticated Stage E/F adapter package locally
 	@$(PYTHON) -c "from pathlib import Path; import shutil; source=Path('$(BUILD_DIR)'); target=Path('$(PRODUCER_BUILD_DIR)'); shutil.rmtree(target, ignore_errors=True); shutil.copytree(source, target)"
+	@$(PYTHON) scripts/stage_f_registry.py package --target $(PRODUCER_BUILD_DIR)/stage_f
 	@echo ">> built $(PRODUCER_BUILD_DIR)"
 
 .PHONY: build-public-ui
@@ -237,7 +240,7 @@ publish-public-ui:  ## Build/upload UI after Stage D execution; AWS write requir
 	@$(PYTHON) -c "import sys; ok=bool('$(UI_BUCKET)'.strip()) and bool('$(REPORT_API_URL)'.strip()); print('error: deployed Stage D stack outputs are required' if not ok else '>> Stage D outputs resolved'); sys.exit(0 if ok else 2)"
 	@$(PYTHON) scripts/build_public_ui.py --source ui --output $(PUBLIC_UI_BUILD_DIR) --api-base "$(REPORT_API_URL)"
 	@$(AWS) s3 sync $(PUBLIC_UI_BUILD_DIR)/ s3://$(UI_BUCKET)/ --delete \
-		--cache-control 'no-store, max-age=0'
+		--cache-control 'no-store, max-age=0' --only-show-errors
 	@echo ">> published only the three allowlisted UI assets; no API setting was changed"
 
 .PHONY: package-compute
@@ -297,7 +300,8 @@ package-producer-demo: build-producer  ## Stage E Lambda package/upload; AWS wri
 producer-demo-change-set:  ## Create/describe a NO-EXECUTE disabled Stage E change set
 	@$(PYTHON) -c "from pathlib import Path; import sys; ok=Path('$(PRODUCER_DEMO_PACKAGED)').is_file(); print('error: packaged Stage E template is required' if not ok else '>> packaged Stage E template found'); sys.exit(0 if ok else 2)"
 	@$(PYTHON) -c "import re,sys; value='$(PINNED_DRAFT_SHA256)'; ok=bool(re.fullmatch(r'[0-9a-f]{64}', value)); print('error: PINNED_DRAFT_SHA256 must be an exact lowercase digest' if not ok else '>> pinned draft digest supplied'); sys.exit(0 if ok else 2)"
-	@echo ">> profile=$(PROFILE) region=$(REGION) stack=$(PRODUCER_DEMO_STACK) change-set=$(PRODUCER_DEMO_CHANGE_SET) enabled=$(STAGE_E_ENABLED)"
+	@$(PYTHON) -c "import sys; value=int('$(CAMPAIGN_MAX_EXECUTIONS)'); ok=1 <= value <= 30; print('error: CAMPAIGN_MAX_EXECUTIONS must be 1..30' if not ok else '>> bounded Stage F campaign cap supplied'); sys.exit(0 if ok else 2)"
+	@echo ">> profile=$(PROFILE) region=$(REGION) stack=$(PRODUCER_DEMO_STACK) change-set=$(PRODUCER_DEMO_CHANGE_SET) stage-e=$(STAGE_E_ENABLED) stage-f=$(STAGE_F_ENABLED) cap=$(CAMPAIGN_MAX_EXECUTIONS)"
 	@$(AWS) cloudformation create-change-set \
 		--stack-name $(PRODUCER_DEMO_STACK) \
 		--change-set-name $(PRODUCER_DEMO_CHANGE_SET) \
@@ -312,6 +316,8 @@ producer-demo-change-set:  ## Create/describe a NO-EXECUTE disabled Stage E chan
 			ParameterKey=AuthDomainPrefix,ParameterValue=$(AUTH_DOMAIN_PREFIX) \
 			ParameterKey=PinnedDraftSha256,ParameterValue=$(PINNED_DRAFT_SHA256) \
 			ParameterKey=StageEEnabled,ParameterValue=$(STAGE_E_ENABLED) \
+			ParameterKey=StageFEnabled,ParameterValue=$(STAGE_F_ENABLED) \
+			ParameterKey=CampaignMaxExecutions,ParameterValue=$(CAMPAIGN_MAX_EXECUTIONS) \
 			ParameterKey=JobRetentionDays,ParameterValue=$(JOB_RETENTION_DAYS) \
 		--query "length(Id)" --output text
 	@$(AWS) cloudformation wait change-set-create-complete \
@@ -334,7 +340,7 @@ publish-stage-e-ui:  ## Publish UI with report + authenticated producer configur
 		--api-base "$(REPORT_API_URL)" --producer-api-base "$(PRODUCER_API_URL)" \
 		--cognito-domain "$(AUTH_URL)" --cognito-client-id "$(AUTH_CLIENT)"
 	@$(AWS) s3 sync $(PUBLIC_UI_BUILD_DIR)/ s3://$(UI_BUCKET)/ --delete \
-		--cache-control 'no-store, max-age=0'
+		--cache-control 'no-store, max-age=0' --only-show-errors
 	@echo ">> published the three allowlisted UI assets with Stage E authentication configuration"
 
 .PHONY: provision-judge-access
@@ -422,6 +428,14 @@ upload-judge-draft:  ## Upload only the second locked judge draft; AWS write, ap
 	@$(PYTHON) -c "import pathlib,sys; p=pathlib.Path('sample-corpus/drafts/1011-draft.md'); sys.exit(0 if p.is_file() else 2)"
 	@$(AWS) s3 cp sample-corpus/drafts/1011-draft.md s3://$(BUCKET)/drafts/SAMPLE/1011-draft.md
 	@echo ">> uploaded the locked judge draft to drafts/SAMPLE/1011-draft.md"
+
+.PHONY: upload-stage-f-drafts
+upload-stage-f-drafts:  ## Upload the 12 immutable Stage F synthetic drafts; AWS write, approval required
+	@$(MAKE) --no-print-directory require-aws-context
+	$(eval BUCKET := $(call stack_output,$(DATA_STACK),ScriptsBucketName))
+	@$(PYTHON) scripts/stage_f_registry.py verify
+	@$(PYTHON) scripts/stage_f_registry.py upload --bucket "$(BUCKET)" --profile "$(PROFILE)" --region "$(REGION)"
+	@echo ">> uploaded exactly 12 immutable synthetic Stage F drafts"
 
 .PHONY: ingest-sample
 ingest-sample:  ## Ingest the sample corpus locally (same code path as the Lambda)

@@ -33,13 +33,18 @@
       <div class="producer-intro">
         <div>
           <p class="section-kicker">Try the workflow</p>
-          <h2 id="producer-heading">Submit a locked sample review</h2>
+          <h2 id="producer-heading">Review one assigned sample</h2>
           <p>
-            See how a producer sends one known synthetic draft through Editorial Brain without
-            exposing an arbitrary public upload or prompt surface.
+            Each judge session receives one complete synthetic script from a 12-script library.
+            The script is readable but immutable, with no arbitrary public upload or prompt surface.
           </p>
         </div>
         <span class="boundary-chip">Immutable synthetic input</span>
+      </div>
+
+      <div class="mobile-quick-actions" aria-label="Mobile demo shortcuts">
+        <button id="mobile-see-result" class="primary-action" type="button">See completed review</button>
+        <button id="mobile-run-sample" class="secondary-action" type="button">Run my sample</button>
       </div>
 
       <ol class="judge-path" aria-label="Suggested demo path">
@@ -55,43 +60,46 @@
           <span>3</span>
           <div>
             <strong id="judge-action-label">Run it live — optional</strong>
-            <small id="judge-action-detail">Sign in to launch the one locked sample.</small>
+            <small id="judge-action-detail">Sign in to launch your one assigned sample.</small>
           </div>
         </li>
       </ol>
 
-      <section class="memory-receipt" aria-labelledby="memory-receipt-heading">
-        <div class="memory-receipt-heading">
+      <details id="memory-receipt" class="memory-receipt responsive-disclosure" open>
+        <summary class="memory-receipt-heading">
           <div>
             <p class="section-kicker">Synthetic archive receipt</p>
             <h3 id="memory-receipt-heading">How this memory was built</h3>
+            <span class="mobile-summary-line">9 episodes · 117 segments · 115 claims · 2 vector indexes</span>
           </div>
           <span class="boundary-chip">Read-only evidence</span>
+        </summary>
+        <div class="memory-receipt-body">
+          <ol class="memory-path" aria-label="Synthetic archive ingestion path">
+            <li><strong>Public synthetic episodes</strong><span>Known, reviewable fixture</span></li>
+            <li><strong>Private S3 archive</strong><span>Not a public upload surface</span></li>
+            <li><strong>Ingest Lambda</strong><span>Parses and prepares memory</span></li>
+            <li><strong>Amazon Bedrock</strong><span>Embeddings and claim extraction</span></li>
+            <li><strong>CockroachDB memory</strong><span>Retrieval-ready editorial history</span></li>
+          </ol>
+          <dl class="memory-facts">
+            <div><dt>Archive</dt><dd>9 episodes</dd></div>
+            <div><dt>Prepared</dt><dd>117 segments</dd></div>
+            <div><dt>Extracted</dt><dd>115 claims</dd></div>
+            <div><dt>Indexed</dt><dd>2 vector indexes</dd></div>
+          </dl>
+          <p class="memory-models">
+            <strong>Models used by the locked synthetic demo:</strong> Titan Text Embeddings V2
+            (1024 dimensions) and Claude Haiku 4.5 for claim extraction and adjudication.
+          </p>
+          <p class="memory-boundary">
+            <strong>Evidence boundary:</strong> the path and configuration are <em>Source</em> from
+            the implementation. The archive, segment, claim, and index totals are sanitized
+            <em>Live proof</em> from a synthetic-only run. This viewer cannot upload material or
+            start ingestion.
+          </p>
         </div>
-        <ol class="memory-path" aria-label="Synthetic archive ingestion path">
-          <li><strong>Public synthetic episodes</strong><span>Known, reviewable fixture</span></li>
-          <li><strong>Private S3 archive</strong><span>Not a public upload surface</span></li>
-          <li><strong>Ingest Lambda</strong><span>Parses and prepares memory</span></li>
-          <li><strong>Amazon Bedrock</strong><span>Embeddings and claim extraction</span></li>
-          <li><strong>CockroachDB memory</strong><span>Retrieval-ready editorial history</span></li>
-        </ol>
-        <dl class="memory-facts">
-          <div><dt>Archive</dt><dd>9 episodes</dd></div>
-          <div><dt>Prepared</dt><dd>117 segments</dd></div>
-          <div><dt>Extracted</dt><dd>115 claims</dd></div>
-          <div><dt>Indexed</dt><dd>2 vector indexes</dd></div>
-        </dl>
-        <p class="memory-models">
-          <strong>Models used by the locked synthetic demo:</strong> Titan Text Embeddings V2
-          (1024 dimensions) and Claude Haiku 4.5 for claim extraction and adjudication.
-        </p>
-        <p class="memory-boundary">
-          <strong>Evidence boundary:</strong> the path and configuration are <em>Source</em> from
-          the implementation. The archive, segment, claim, and index totals are sanitized
-          <em>Live proof</em> from a synthetic-only run. This viewer cannot upload material or
-          start ingestion.
-        </p>
-      </section>
+      </details>
 
       <div id="producer-auth" class="producer-auth" hidden>
         <div>
@@ -122,26 +130,42 @@
       <form id="producer-form" class="producer-form" hidden>
         <div class="producer-fields">
           <label>
-            Show
-            <input id="producer-show" type="text" readonly>
-          </label>
-          <label>
             Draft
             <input id="producer-title" type="text" readonly>
           </label>
           <label>
-            Archive memory
-            <input id="producer-archive" type="text" readonly>
+            Campaign availability
+            <input id="producer-campaign" type="text" readonly>
           </label>
           <label>
-            Checks
-            <input id="producer-checks" type="text" readonly>
+            Nickname <span class="optional-label">optional · private</span>
+            <input id="producer-nickname" type="text" maxlength="32" autocomplete="off" placeholder="Shown only in this private session">
           </label>
         </div>
-        <label class="producer-preview-label">
-          Input preview
-          <textarea id="producer-preview" rows="4" readonly></textarea>
-        </label>
+        <details id="producer-input-details" class="producer-input-details responsive-disclosure" open>
+          <summary>
+            <span>Preview assigned script and settings</span>
+            <span class="summary-hint">Complete synthetic input</span>
+          </summary>
+          <div class="producer-secondary-fields">
+            <label>
+              Show
+              <input id="producer-show" type="text" readonly>
+            </label>
+            <label>
+              Archive memory
+              <input id="producer-archive" type="text" readonly>
+            </label>
+            <label>
+              Checks
+              <input id="producer-checks" type="text" readonly>
+            </label>
+          </div>
+          <label class="producer-preview-label">
+            Complete assigned synthetic script
+            <textarea id="producer-preview" rows="14" readonly></textarea>
+          </label>
+        </details>
         <div class="producer-submit-row">
           <p id="producer-integrity" class="producer-integrity"></p>
           <button id="producer-submit" class="primary-action" type="submit">Run sample review</button>
@@ -157,29 +181,35 @@
           <span id="workflow-mode" class="boundary-chip replay">Synthetic fixture replay</span>
         </div>
         <p id="workflow-notice" class="workflow-notice" role="status" aria-live="polite"></p>
-        <section id="workflow-telemetry" class="workflow-telemetry" aria-label="Live review telemetry" hidden>
-          <div class="telemetry-primary">
-            <div>
-              <span class="telemetry-label">Active work</span>
-              <strong id="telemetry-activity">Preparing the review</strong>
+        <details id="workflow-details" class="workflow-details responsive-disclosure" open>
+          <summary>
+            <span>View processing details</span>
+            <span class="summary-hint">Timeline and safe telemetry</span>
+          </summary>
+          <section id="workflow-telemetry" class="workflow-telemetry" aria-label="Live review telemetry" hidden>
+            <div class="telemetry-primary">
+              <div>
+                <span class="telemetry-label">Active work</span>
+                <strong id="telemetry-activity">Preparing the review</strong>
+              </div>
+              <div>
+                <span class="telemetry-label">Editorial memory</span>
+                <strong id="telemetry-memory">Synthetic archive ready</strong>
+              </div>
             </div>
-            <div>
-              <span class="telemetry-label">Editorial memory</span>
-              <strong id="telemetry-memory">Synthetic archive ready</strong>
-            </div>
-          </div>
-          <dl class="telemetry-details">
-            <div><dt>Model</dt><dd id="telemetry-model">Not called yet</dd></div>
-            <div><dt>Model calls</dt><dd id="telemetry-calls">0</dd></div>
-            <div><dt>Token usage</dt><dd id="telemetry-tokens">0 in / 0 out</dd></div>
-            <div><dt>Provider time</dt><dd id="telemetry-latency">0s</dd></div>
-            <div><dt>Recovered retries</dt><dd id="telemetry-retries">0</dd></div>
-            <div><dt>Reasoning</dt><dd id="telemetry-reasoning">Standard · no extended thinking</dd></div>
-            <div><dt>Last update</dt><dd id="telemetry-updated">Waiting for first update</dd></div>
-          </dl>
-          <p class="telemetry-boundary">Safe operational totals only. Prompts, draft text, model responses, and hidden reasoning are never streamed here.</p>
-        </section>
-        <ol id="workflow-stages" class="workflow-stages"></ol>
+            <dl class="telemetry-details">
+              <div><dt>Model</dt><dd id="telemetry-model">Not called yet</dd></div>
+              <div><dt>Model calls</dt><dd id="telemetry-calls">0</dd></div>
+              <div><dt>Token usage</dt><dd id="telemetry-tokens">0 in / 0 out</dd></div>
+              <div><dt>Provider time</dt><dd id="telemetry-latency">0s</dd></div>
+              <div><dt>Recovered retries</dt><dd id="telemetry-retries">0</dd></div>
+              <div><dt>Reasoning</dt><dd id="telemetry-reasoning">Standard · no extended thinking</dd></div>
+              <div><dt>Last update</dt><dd id="telemetry-updated">Waiting for first update</dd></div>
+            </dl>
+            <p class="telemetry-boundary">Safe operational totals only. Prompts, draft text, model responses, and hidden reasoning are never streamed here.</p>
+          </section>
+          <ol id="workflow-stages" class="workflow-stages"></ol>
+        </details>
         <button id="open-findings" class="secondary-action" type="button" hidden>Open findings</button>
       </section>
     </section>
@@ -192,7 +222,12 @@
     </div>
 
     <main id="workspace" class="workspace" tabindex="-1">
-      <section class="runs-panel" aria-labelledby="runs-heading">
+      <nav class="mobile-workspace-nav" aria-label="Review workspace">
+        <button id="mobile-nav-runs" type="button" data-pane="runs" aria-controls="runs-panel">Runs</button>
+        <button id="mobile-nav-findings" type="button" data-pane="findings" aria-controls="queue-panel">Findings</button>
+        <button id="mobile-nav-evidence" type="button" data-pane="evidence" aria-controls="detail-panel">Evidence</button>
+      </nav>
+      <section id="runs-panel" class="runs-panel" aria-labelledby="runs-heading">
         <div class="panel-heading">
           <div>
             <p class="section-kicker">Archive</p>
@@ -204,7 +239,8 @@
         <div id="runs-list" class="runs-list" aria-live="polite"></div>
       </section>
 
-      <section class="queue-panel" aria-labelledby="queue-heading">
+      <section id="queue-panel" class="queue-panel" aria-labelledby="queue-heading">
+        <button id="mobile-back-runs" class="mobile-pane-back" type="button">← Review runs</button>
         <div id="run-header" class="run-header">
           <p class="section-kicker">Selected review</p>
           <h2 id="queue-heading">Choose a review run</h2>
@@ -225,18 +261,30 @@
             Check
             <select id="check-filter">
               <option value="all">All checks</option>
-              <option value="C1">C1 continuity</option>
-              <option value="C2">C2 contradiction</option>
-              <option value="C4">C4 style</option>
+              <option value="C1">Continuity (C1)</option>
+              <option value="C2">Contradiction (C2)</option>
+              <option value="C4">Style (C4)</option>
             </select>
           </label>
         </div>
+
+        <details class="check-legend">
+          <summary>About check codes</summary>
+          <p>These are Editorial Brain check families, not severity or confidence levels.</p>
+          <dl>
+            <div><dt>C1</dt><dd>Continuity — prior coverage</dd></div>
+            <div><dt>C2</dt><dd>Contradiction — conflicting assertions</dd></div>
+            <div><dt>C3</dt><dd>Character consistency — planned</dd></div>
+            <div><dt>C4</dt><dd>Style — house-rule matches</dd></div>
+          </dl>
+        </details>
 
         <div id="queue-state" class="state-card">No run selected.</div>
         <div id="finding-list" class="finding-list" aria-live="polite"></div>
       </section>
 
-      <aside class="detail-panel" aria-labelledby="detail-heading">
+      <aside id="detail-panel" class="detail-panel" aria-labelledby="detail-heading">
+        <button id="mobile-back-findings" class="mobile-pane-back" type="button">← Findings</button>
         <div id="finding-detail" class="detail-empty">
           <p class="section-kicker">Finding trace</p>
           <h2 id="detail-heading">Select a finding</h2>

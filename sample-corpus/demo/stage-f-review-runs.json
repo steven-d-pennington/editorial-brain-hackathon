@@ -1,0 +1,426 @@
+{
+  "fixture_version": "2026-08-12.1",
+  "notice": "Synthetic local fixture for UI/API development. It is not a live review or deployment proof.",
+  "runs": [
+    {
+      "run_id": "11111111-1111-4111-8111-111111111111",
+      "episode_ref": "1010-draft",
+      "draft_title": "The Provenance Trap",
+      "started_at": "2026-07-30T10:42:11-07:00",
+      "updated_at": "2026-07-30T10:46:19-07:00",
+      "status": "complete",
+      "resumed": true,
+      "checks_state": {
+        "C1": {"status": "complete", "cursor": 12},
+        "C2": {"status": "complete", "cursor": 12},
+        "C4": {"status": "complete", "cursor": 12}
+      },
+      "findings": [
+        {
+          "check": "C1",
+          "severity": "error",
+          "draft_seq": 3,
+          "draft_excerpt": "The Port of Rotterdam automated its largest container terminal, and almost nobody has told this story properly.",
+          "message": "This ground was already covered in episode 1004 with no acknowledgment in the draft.",
+          "rule_id": null,
+          "citations": [
+            {
+              "episode_id": 1004,
+              "episode_title": "The Rotterdam Problem",
+              "speaker": "CAL WHITFIELD",
+              "seq": 2,
+              "similarity": 0.89,
+              "quote": "Container throughput rose about twelve percent in the first full year."
+            }
+          ]
+        },
+        {
+          "check": "C2",
+          "severity": "error",
+          "draft_seq": 8,
+          "draft_excerpt": "The high-risk obligations under the EU AI Act take effect in 2027, so there's more runway than people assume.",
+          "message": "Contradicts a claim from episode 1006. The draft says 2027; the show previously said August 2026.",
+          "rule_id": null,
+          "citations": [
+            {
+              "episode_id": 1006,
+              "episode_title": "The Brussels Effect, Revisited",
+              "speaker": "THEO LINDQVIST",
+              "seq": 1,
+              "prior_claim": "the high-risk obligations — the annexed list, conformity assessment, the whole heavy compliance apparatus — those take effect in August 2026.",
+              "draft_claim": "The high-risk obligations take effect in 2027.",
+              "stance": "asserted"
+            }
+          ]
+        },
+        {
+          "check": "C4",
+          "severity": "error",
+          "draft_seq": 1,
+          "draft_excerpt": "Let's delve into a case that I think nobody has looked at closely enough.",
+          "message": "Avoid canned transition verbs. Offending text: delve into.",
+          "rule_id": 2,
+          "citations": [
+            {"rule_id": 2, "span": "delve into", "severity": "error"}
+          ]
+        }
+      ],
+      "audit": [
+        {
+          "event_id": "20000000-0000-4000-8000-000000000001",
+          "timestamp": "2026-07-30T10:42:11-07:00",
+          "actor": "review-agent",
+          "action": "run_started",
+          "model": null,
+          "detail": {
+            "segments": 12,
+            "checks": ["C1", "C2", "C4"],
+            "thresholds": {
+              "c1_similarity": 0.82,
+              "c1_top_k": 5,
+              "c1_min_tokens": 25,
+              "c2_similarity": 0.72,
+              "c2_top_k": 5
+            }
+          }
+        },
+        {
+          "event_id": "20000000-0000-4000-8000-000000000002",
+          "timestamp": "2026-07-30T10:44:03-07:00",
+          "actor": "review-agent",
+          "action": "run_resumed",
+          "model": null,
+          "detail": {
+            "checks_state": {
+              "C1": {"status": "complete", "cursor": 12},
+              "C2": {"status": "running", "cursor": 5},
+              "C4": {"status": "pending", "cursor": 0}
+            }
+          }
+        },
+        {
+          "event_id": "20000000-0000-4000-8000-000000000003",
+          "timestamp": "2026-07-30T10:45:08-07:00",
+          "actor": "review-agent",
+          "action": "contradiction_adjudication",
+          "model": "us.anthropic.claude-haiku-4-5-20251001-v1:0",
+          "detail": {
+            "prompt_hash": "e8fbb4dd0be73a42",
+            "input_tokens": 241,
+            "output_tokens": 63,
+            "latency_ms": 842.1,
+            "outcome": "ok"
+          }
+        },
+        {
+          "event_id": "20000000-0000-4000-8000-000000000004",
+          "timestamp": "2026-07-30T10:46:19-07:00",
+          "actor": "review-agent",
+          "action": "run_completed",
+          "model": null,
+          "detail": {"findings": 3, "units_processed": 19}
+        }
+      ]
+    },
+    {
+      "run_id": "22222222-2222-4222-8222-222222222222",
+      "episode_ref": "1011-draft",
+      "draft_title": "The Verification Tax",
+      "started_at": "2026-08-03T13:50:11-07:00",
+      "updated_at": "2026-08-03T13:52:03-07:00",
+      "status": "complete",
+      "resumed": false,
+      "checks_state": {
+        "C1": {"status": "complete", "cursor": 7},
+        "C2": {"status": "complete", "cursor": 7},
+        "C4": {"status": "complete", "cursor": 7}
+      },
+      "findings": [
+        {
+          "check": "C1",
+          "severity": "error",
+          "draft_seq": 2,
+          "draft_excerpt": "Nobody has really examined the claims-processing version of this. The model drafts, a second model checks, and the human sees only the exceptions. Headcount on that team went from forty to nine.",
+          "message": "This staffing and second-model-checking pattern was already covered in episode 1003 without acknowledgment.",
+          "rule_id": null,
+          "citations": [
+            {
+              "episode_id": 1003,
+              "episode_title": "The Cost of Cheap Inference",
+              "speaker": "CAL WHITFIELD",
+              "seq": 2,
+              "quote": "Two years ago the model drafted and a human approved. Now the model drafts, a second model checks, and the human sees the exceptions. Headcount on that team went from forty to nine."
+            }
+          ]
+        },
+        {
+          "check": "C2",
+          "severity": "error",
+          "draft_seq": 5,
+          "draft_excerpt": "Documentation is a private good with public costs. Vendors capture the value of writing it while everyone else bears the cost, so underproduction is not the problem.",
+          "message": "Contradicts Theo's prior claim that documentation is a public good with private costs in episode 1008.",
+          "rule_id": null,
+          "citations": [
+            {
+              "episode_id": 1008,
+              "episode_title": "Nobody Reads the Model Card",
+              "speaker": "THEO LINDQVIST",
+              "seq": 6,
+              "prior_claim": "Documentation is a public good with private costs, so it gets under-produced and over-hedged.",
+              "draft_claim": "Documentation is a private good with public costs and underproduction is not the problem.",
+              "stance": "asserted"
+            }
+          ]
+        },
+        {
+          "check": "C4",
+          "severity": "warn",
+          "draft_seq": 1,
+          "draft_excerpt": "The reality is that verification has become the expensive part of automation.",
+          "message": "Avoid throat-clearing before the claim. Offending text: The reality is.",
+          "rule_id": 6,
+          "citations": [
+            {"rule_id": 6, "span": "The reality is", "severity": "warn"}
+          ]
+        },
+        {
+          "check": "C4",
+          "severity": "info",
+          "draft_seq": 3,
+          "draft_excerpt": "The first model â€” trained on the vendor's data â€” checks a second model â€” built by the same vendor â€” and that is not an independent review.",
+          "message": "Em-dash density exceeds the house-style limit in one speaker turn.",
+          "rule_id": 8,
+          "citations": [
+            {"rule_id": 8, "span": "four em dashes", "severity": "info"}
+          ]
+        }
+      ],
+      "audit": [
+        {
+          "event_id": "30000000-0000-4000-8000-000000000001",
+          "timestamp": "2026-08-03T13:50:11-07:00",
+          "actor": "review-agent",
+          "action": "run_started",
+          "model": null,
+          "detail": {
+            "segments": 7,
+            "checks": ["C1", "C2", "C4"],
+            "thresholds": {
+              "c1_similarity": 0.60,
+              "c1_top_k": 5,
+              "c1_min_tokens": 25,
+              "c2_similarity": 0.36,
+              "c2_top_k": 5
+            }
+          }
+        },
+        {
+          "event_id": "30000000-0000-4000-8000-000000000002",
+          "timestamp": "2026-08-03T13:52:03-07:00",
+          "actor": "review-agent",
+          "action": "run_completed",
+          "model": null,
+          "detail": {"findings": 4, "units_processed": 13}
+        }
+      ]
+    },
+    {
+      "run_id": "33333333-3333-4333-8333-333333333333",
+      "episode_ref": "1012-draft",
+      "draft_title": "The Benchmark Mirage",
+      "started_at": "2026-08-12T08:00:00-07:00",
+      "updated_at": "2026-08-12T08:00:08-07:00",
+      "status": "complete",
+      "resumed": false,
+      "checks_state": {"C1": {"status": "complete", "cursor": 6}, "C2": {"status": "complete", "cursor": 6}, "C4": {"status": "complete", "cursor": 6}},
+      "findings": [{
+        "check": "C1", "severity": "error", "draft_seq": 2,
+        "draft_excerpt": "Almost nobody has examined vendor-built adversarial benchmarks.",
+        "message": "Prior coverage already examined correlated vendor-built adversarial evaluation.",
+        "rule_id": null,
+        "citations": [{"episode_id": 1001, "episode_title": "The Benchmark Problem", "speaker": "THEO LINDQVIST", "seq": 11, "quote": "I trust benchmarks that someone hostile built. If the evaluation was designed by a party with an interest in the system failing, and it still passes, that's information."}]
+      }],
+      "audit": [{"event_id": "33000000-0000-4000-8000-000000000001", "timestamp": "2026-08-12T08:00:00-07:00", "actor": "review-agent", "action": "run_started", "model": null, "detail": {"checks": ["C1", "C2", "C4"]}}, {"event_id": "33000000-0000-4000-8000-000000000002", "timestamp": "2026-08-12T08:00:08-07:00", "actor": "review-agent", "action": "run_completed", "model": null, "detail": {"findings": 1}}]
+    },
+    {
+      "run_id": "44444444-4444-4444-8444-444444444444",
+      "episode_ref": "1013-draft",
+      "draft_title": "Auditors All the Way Down",
+      "started_at": "2026-08-12T08:01:00-07:00",
+      "updated_at": "2026-08-12T08:01:08-07:00",
+      "status": "complete",
+      "resumed": false,
+      "checks_state": {"C1": {"status": "complete", "cursor": 6}, "C2": {"status": "complete", "cursor": 6}, "C4": {"status": "complete", "cursor": 6}},
+      "findings": [{
+        "check": "C2", "severity": "error", "draft_seq": 2,
+        "draft_excerpt": "None of us has argued for risk-scaled requirements.",
+        "message": "Contradicts prior support for audit obligations scaled to risk.",
+        "rule_id": null,
+        "citations": [{"episode_id": 1002, "episode_title": "Who Audits the Auditors", "speaker": "PRIYA RAMAN", "seq": 11, "prior_claim": "Then scale the obligation to deployment risk, not company size. A four-person startup doing medical triage should face the same bar as a large lab doing medical triage.", "draft_claim": "No panelist supported risk-scaled requirements.", "stance": "asserted"}]
+      }],
+      "audit": [{"event_id": "44000000-0000-4000-8000-000000000001", "timestamp": "2026-08-12T08:01:00-07:00", "actor": "review-agent", "action": "run_started", "model": null, "detail": {"checks": ["C1", "C2", "C4"]}}, {"event_id": "44000000-0000-4000-8000-000000000002", "timestamp": "2026-08-12T08:01:08-07:00", "actor": "review-agent", "action": "run_completed", "model": null, "detail": {"findings": 1}}]
+    },
+    {
+      "run_id": "55555555-5555-4555-8555-555555555555",
+      "episode_ref": "1014-draft",
+      "draft_title": "The Exceptions Desk",
+      "started_at": "2026-08-12T08:02:00-07:00",
+      "updated_at": "2026-08-12T08:02:08-07:00",
+      "status": "complete",
+      "resumed": false,
+      "checks_state": {"C1": {"status": "complete", "cursor": 6}, "C2": {"status": "complete", "cursor": 6}, "C4": {"status": "complete", "cursor": 6}},
+      "findings": [{
+        "check": "C2", "severity": "error", "draft_seq": 2,
+        "draft_excerpt": "The team stayed at forty people after that change.",
+        "message": "Contradicts the archive's reported reduction from forty people to nine.",
+        "rule_id": null,
+        "citations": [{"episode_id": 1003, "episode_title": "The Cost of Cheap Inference", "speaker": "CAL WHITFIELD", "seq": 2, "prior_claim": "Now the model drafts, a second model checks, and the human sees the exceptions. Headcount on that team went from forty to nine.", "draft_claim": "The team stayed at forty people.", "stance": "asserted"}]
+      }],
+      "audit": [{"event_id": "55000000-0000-4000-8000-000000000001", "timestamp": "2026-08-12T08:02:00-07:00", "actor": "review-agent", "action": "run_started", "model": null, "detail": {"checks": ["C1", "C2", "C4"]}}, {"event_id": "55000000-0000-4000-8000-000000000002", "timestamp": "2026-08-12T08:02:08-07:00", "actor": "review-agent", "action": "run_completed", "model": null, "detail": {"findings": 1}}]
+    },
+    {
+      "run_id": "66666666-6666-4666-8666-666666666666",
+      "episode_ref": "1015-draft",
+      "draft_title": "The Port Remembers",
+      "started_at": "2026-08-12T08:03:00-07:00",
+      "updated_at": "2026-08-12T08:03:08-07:00",
+      "status": "complete",
+      "resumed": false,
+      "checks_state": {"C1": {"status": "complete", "cursor": 6}, "C2": {"status": "complete", "cursor": 6}, "C4": {"status": "complete", "cursor": 6}},
+      "findings": [{
+        "check": "C2", "severity": "error", "draft_seq": 2,
+        "draft_excerpt": "Rotterdam's largest terminal gained only two percent throughput.",
+        "message": "Contradicts the archive's twelve-percent first-year throughput figure.",
+        "rule_id": null,
+        "citations": [{"episode_id": 1004, "episode_title": "The Rotterdam Problem", "speaker": "CAL WHITFIELD", "seq": 2, "prior_claim": "Container throughput rose about twelve percent in the first full year. Headcount on the terminal fell roughly thirty percent over four years.", "draft_claim": "Throughput gained only two percent.", "stance": "asserted"}]
+      }],
+      "audit": [{"event_id": "66000000-0000-4000-8000-000000000001", "timestamp": "2026-08-12T08:03:00-07:00", "actor": "review-agent", "action": "run_started", "model": null, "detail": {"checks": ["C1", "C2", "C4"]}}, {"event_id": "66000000-0000-4000-8000-000000000002", "timestamp": "2026-08-12T08:03:08-07:00", "actor": "review-agent", "action": "run_completed", "model": null, "detail": {"findings": 1}}]
+    },
+    {
+      "run_id": "77777777-7777-4777-8777-777777777777",
+      "episode_ref": "1016-draft",
+      "draft_title": "The Synthetic Clean Room",
+      "started_at": "2026-08-12T08:04:00-07:00",
+      "updated_at": "2026-08-12T08:04:08-07:00",
+      "status": "complete",
+      "resumed": false,
+      "checks_state": {"C1": {"status": "complete", "cursor": 6}, "C2": {"status": "complete", "cursor": 6}, "C4": {"status": "complete", "cursor": 6}},
+      "findings": [{
+        "check": "C2", "severity": "error", "draft_seq": 2,
+        "draft_excerpt": "Provenance is irrelevant once training data is synthetic.",
+        "message": "Contradicts prior coverage that synthetic generation adds a provenance dependency.",
+        "rule_id": null,
+        "citations": [{"episode_id": 1005, "episode_title": "Synthetic Data, Real Consequences", "speaker": "PRIYA RAMAN", "seq": 5, "prior_claim": "Synthetic data is only as clean as the model that produced it, so the provenance question moves up one level — it doesn't disappear.", "draft_claim": "Synthetic data makes seed provenance irrelevant.", "stance": "asserted"}]
+      }],
+      "audit": [{"event_id": "77000000-0000-4000-8000-000000000001", "timestamp": "2026-08-12T08:04:00-07:00", "actor": "review-agent", "action": "run_started", "model": null, "detail": {"checks": ["C1", "C2", "C4"]}}, {"event_id": "77000000-0000-4000-8000-000000000002", "timestamp": "2026-08-12T08:04:08-07:00", "actor": "review-agent", "action": "run_completed", "model": null, "detail": {"findings": 1}}]
+    },
+    {
+      "run_id": "88888888-8888-4888-8888-888888888888",
+      "episode_ref": "1017-draft",
+      "draft_title": "The Deadline Drift",
+      "started_at": "2026-08-12T08:05:00-07:00",
+      "updated_at": "2026-08-12T08:05:08-07:00",
+      "status": "complete",
+      "resumed": false,
+      "checks_state": {"C1": {"status": "complete", "cursor": 6}, "C2": {"status": "complete", "cursor": 6}, "C4": {"status": "complete", "cursor": 6}},
+      "findings": [{
+        "check": "C2", "severity": "error", "draft_seq": 2,
+        "draft_excerpt": "The EU AI Act's high-risk obligations begin in August 2027.",
+        "message": "Contradicts the archive's August 2026 date.",
+        "rule_id": null,
+        "citations": [{"episode_id": 1006, "episode_title": "The Brussels Effect, Revisited", "speaker": "THEO LINDQVIST", "seq": 1, "prior_claim": "the high-risk obligations — the annexed list, conformity assessment, the whole heavy compliance apparatus — those take effect in August 2026.", "draft_claim": "The obligations begin in August 2027.", "stance": "asserted"}]
+      }],
+      "audit": [{"event_id": "88000000-0000-4000-8000-000000000001", "timestamp": "2026-08-12T08:05:00-07:00", "actor": "review-agent", "action": "run_started", "model": null, "detail": {"checks": ["C1", "C2", "C4"]}}, {"event_id": "88000000-0000-4000-8000-000000000002", "timestamp": "2026-08-12T08:05:08-07:00", "actor": "review-agent", "action": "run_completed", "model": null, "detail": {"findings": 1}}]
+    },
+    {
+      "run_id": "99999999-9999-4999-8999-999999999999",
+      "episode_ref": "1018-draft",
+      "draft_title": "Risk Has a Memory",
+      "started_at": "2026-08-12T08:06:00-07:00",
+      "updated_at": "2026-08-12T08:06:08-07:00",
+      "status": "complete",
+      "resumed": false,
+      "checks_state": {"C1": {"status": "complete", "cursor": 6}, "C2": {"status": "complete", "cursor": 6}, "C4": {"status": "complete", "cursor": 6}},
+      "findings": [{
+        "check": "C2", "severity": "error", "draft_seq": 2,
+        "draft_excerpt": "Theo has consistently opposed mandatory audits for high-risk models.",
+        "message": "Contradicts Theo's archived support for risk-scaled audit requirements.",
+        "rule_id": null,
+        "citations": [{"episode_id": 1007, "episode_title": "The Liability Gap", "speaker": "THEO LINDQVIST", "seq": 9, "prior_claim": "Priya's proposal to scale obligations to deployment risk rather than company size handles the cost objection. I still worry about capture, but I no longer think it's disqualifying.", "draft_claim": "Theo consistently opposed mandatory audits for high-risk models.", "stance": "asserted"}]
+      }],
+      "audit": [{"event_id": "99000000-0000-4000-8000-000000000001", "timestamp": "2026-08-12T08:06:00-07:00", "actor": "review-agent", "action": "run_started", "model": null, "detail": {"checks": ["C1", "C2", "C4"]}}, {"event_id": "99000000-0000-4000-8000-000000000002", "timestamp": "2026-08-12T08:06:08-07:00", "actor": "review-agent", "action": "run_completed", "model": null, "detail": {"findings": 1}}]
+    },
+    {
+      "run_id": "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa",
+      "episode_ref": "1019-draft",
+      "draft_title": "The Missing Model Card",
+      "started_at": "2026-08-12T08:07:00-07:00",
+      "updated_at": "2026-08-12T08:07:08-07:00",
+      "status": "complete",
+      "resumed": false,
+      "checks_state": {"C1": {"status": "complete", "cursor": 6}, "C2": {"status": "complete", "cursor": 6}, "C4": {"status": "complete", "cursor": 6}},
+      "findings": [{
+        "check": "C1", "severity": "error", "draft_seq": 2,
+        "draft_excerpt": "Nobody has covered the gap between a model card and a product built around that model.",
+        "message": "Prior coverage already distinguished model documentation from integration risk.",
+        "rule_id": null,
+        "citations": [{"episode_id": 1008, "episode_title": "Nobody Reads the Model Card", "speaker": "PRIYA RAMAN", "seq": 5, "quote": "Short. Ranked by severity. Written for the deployer's decision, not the developer's defense."}]
+      }],
+      "audit": [{"event_id": "aa000000-0000-4000-8000-000000000001", "timestamp": "2026-08-12T08:07:00-07:00", "actor": "review-agent", "action": "run_started", "model": null, "detail": {"checks": ["C1", "C2", "C4"]}}, {"event_id": "aa000000-0000-4000-8000-000000000002", "timestamp": "2026-08-12T08:07:08-07:00", "actor": "review-agent", "action": "run_completed", "model": null, "detail": {"findings": 1}}]
+    },
+    {
+      "run_id": "bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb",
+      "episode_ref": "1020-draft",
+      "draft_title": "The Quiet Layoff Ledger",
+      "started_at": "2026-08-12T08:08:00-07:00",
+      "updated_at": "2026-08-12T08:08:08-07:00",
+      "status": "complete",
+      "resumed": false,
+      "checks_state": {"C1": {"status": "complete", "cursor": 6}, "C2": {"status": "complete", "cursor": 6}, "C4": {"status": "complete", "cursor": 6}},
+      "findings": [{
+        "check": "C2", "severity": "error", "draft_seq": 2,
+        "draft_excerpt": "Entry-level work has been unaffected by automation.",
+        "message": "Contradicts prior coverage of falling junior hiring without announced layoffs.",
+        "rule_id": null,
+        "citations": [{"episode_id": 1009, "episode_title": "The Quiet Layoffs", "speaker": "CAL WHITFIELD", "seq": 8, "prior_claim": "Entry-level work that produces a first draft. Paralegal document review, junior copywriting, tier-one support, basic bookkeeping. The senior versions of all those jobs are fine. The entry-level versions are contracting, and that breaks the ladder people used to climb.", "draft_claim": "Entry-level work and junior hiring were unaffected.", "stance": "asserted"}]
+      }],
+      "audit": [{"event_id": "bb000000-0000-4000-8000-000000000001", "timestamp": "2026-08-12T08:08:00-07:00", "actor": "review-agent", "action": "run_started", "model": null, "detail": {"checks": ["C1", "C2", "C4"]}}, {"event_id": "bb000000-0000-4000-8000-000000000002", "timestamp": "2026-08-12T08:08:08-07:00", "actor": "review-agent", "action": "run_completed", "model": null, "detail": {"findings": 1}}]
+    },
+    {
+      "run_id": "cccccccc-cccc-4ccc-8ccc-cccccccccccc",
+      "episode_ref": "1021-draft",
+      "draft_title": "The Confidence Relay",
+      "started_at": "2026-08-12T08:09:00-07:00",
+      "updated_at": "2026-08-12T08:09:08-07:00",
+      "status": "complete",
+      "resumed": false,
+      "checks_state": {"C1": {"status": "complete", "cursor": 6}, "C2": {"status": "complete", "cursor": 6}, "C4": {"status": "complete", "cursor": 6}},
+      "findings": [{
+        "check": "C2", "severity": "error", "draft_seq": 2,
+        "draft_excerpt": "If a second model agrees with the first, the result is independently verified.",
+        "message": "Contradicts prior warning that same-vendor model checks can share one failure mode.",
+        "rule_id": null,
+        "citations": [{"episode_id": 1003, "episode_title": "The Cost of Cheap Inference", "speaker": "PRIYA RAMAN", "seq": 3, "prior_claim": "And the second model checking the first is not an independent check. They share training data, they share failure modes, they're wrong about the same things in the same direction.", "draft_claim": "Agreement by a second model is independent verification.", "stance": "asserted"}]
+      }],
+      "audit": [{"event_id": "cc000000-0000-4000-8000-000000000001", "timestamp": "2026-08-12T08:09:00-07:00", "actor": "review-agent", "action": "run_started", "model": null, "detail": {"checks": ["C1", "C2", "C4"]}}, {"event_id": "cc000000-0000-4000-8000-000000000002", "timestamp": "2026-08-12T08:09:08-07:00", "actor": "review-agent", "action": "run_completed", "model": null, "detail": {"findings": 1}}]
+    },
+    {
+      "run_id": "dddddddd-dddd-4ddd-8ddd-dddddddddddd",
+      "episode_ref": "1022-draft",
+      "draft_title": "The Receipt for Judgment",
+      "started_at": "2026-08-12T08:10:00-07:00",
+      "updated_at": "2026-08-12T08:10:08-07:00",
+      "status": "complete",
+      "resumed": false,
+      "checks_state": {"C1": {"status": "complete", "cursor": 6}, "C2": {"status": "complete", "cursor": 6}, "C4": {"status": "complete", "cursor": 6}},
+      "findings": [{
+        "check": "C2", "severity": "error", "draft_seq": 2,
+        "draft_excerpt": "Model documentation has no value after deployment.",
+        "message": "Contradicts prior coverage that deployment context requires continuing documentation.",
+        "rule_id": null,
+        "citations": [{"episode_id": 1008, "episode_title": "Nobody Reads the Model Card", "speaker": "PRIYA RAMAN", "seq": 5, "prior_claim": "Short. Ranked by severity. Written for the deployer's decision, not the developer's defense.", "draft_claim": "Documentation has no value after deployment.", "stance": "asserted"}]
+      }],
+      "audit": [{"event_id": "dd000000-0000-4000-8000-000000000001", "timestamp": "2026-08-12T08:10:00-07:00", "actor": "review-agent", "action": "run_started", "model": null, "detail": {"checks": ["C1", "C2", "C4"]}}, {"event_id": "dd000000-0000-4000-8000-000000000002", "timestamp": "2026-08-12T08:10:08-07:00", "actor": "review-agent", "action": "run_completed", "model": null, "detail": {"findings": 1}}]
+    }
+  ]
+}

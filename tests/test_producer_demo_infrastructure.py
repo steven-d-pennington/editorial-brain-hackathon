@@ -29,7 +29,10 @@ def test_job_gate_is_pay_per_request_expiring_and_has_no_paid_addons():
     assert "BillingMode: PAY_PER_REQUEST" in TEMPLATE
     assert "StreamViewType: NEW_IMAGE" in TEMPLATE
     assert "StartingPosition: TRIM_HORIZON" in TEMPLATE
-    assert "Condition: StageEIsEnabled" in TEMPLATE
+    assert "Condition: AnyLauncherEnabled" in TEMPLATE
+    assert "StageFIsEnabled" in TEMPLATE
+    assert "CampaignMaxExecutions" in TEMPLATE
+    assert "AnyLauncherEnabled" in TEMPLATE
     assert "AttributeName: expires_at" in TEMPLATE
     assert "Enabled: true" in TEMPLATE
     for forbidden in (
@@ -49,5 +52,8 @@ def test_stage_e_workflow_is_profile_bound_and_no_execute():
     assert "producer-demo-change-set:" in MAKEFILE
     assert "--template-file infra/producer-demo.yaml" in MAKEFILE
     assert "ParameterKey=StageEEnabled,ParameterValue=$(STAGE_E_ENABLED)" in MAKEFILE
+    assert "scripts/stage_f_registry.py package" in MAKEFILE
+    assert "scripts/stage_f_registry.py upload" in MAKEFILE
+    assert "sample-corpus/drafts/1022-draft.md; do" not in MAKEFILE
     assert "cloudformation execute-change-set" not in MAKEFILE
     assert "infra/producer-demo.yaml" in MAKEFILE
