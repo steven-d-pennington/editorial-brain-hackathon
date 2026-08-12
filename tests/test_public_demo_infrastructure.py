@@ -81,8 +81,9 @@ def test_report_api_uses_its_own_empty_secret_and_minimal_runtime_role():
     assert "logs:CreateLogStream" in role
     assert "logs:PutLogEvents" in role
     assert role.count("dynamodb:GetItem") == 1
+    assert role.count("dynamodb:Scan") == 1
     assert "ProducerJobsTableName" in role
-    for forbidden in ("s3:", "bedrock:", "dynamodb:Put", "dynamodb:Update", "dynamodb:Scan", "dynamodb:Query", "sqs:", "secretsmanager:Put"):
+    for forbidden in ("s3:", "bedrock:", "dynamodb:Put", "dynamodb:Update", "dynamodb:Query", "sqs:", "secretsmanager:Put"):
         assert forbidden not in role
     assert "Resource: '*'" not in role
 

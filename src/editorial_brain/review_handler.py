@@ -24,7 +24,12 @@ from typing import Any
 from .config import Config
 from .db import CockroachRepository, connect
 from .ingest_handler import _database_url
-from .producer_demo import SCENARIO_ID, SCENARIO_VERSION
+from .producer_demo import (
+    SCENARIO_ID,
+    SCENARIO_VERSION,
+    STAGE_F_SCENARIO_IDS,
+    STAGE_F_SCENARIO_VERSION,
+)
 from .review.assembly import build_review_runner
 from .review.report import build_report, render_markdown
 
@@ -191,7 +196,12 @@ def _run_review(
 def _validated_demo_job(value: Any) -> dict[str, str] | None:
     if value is None:
         return None
-    if not isinstance(value, dict) or set(value) != {"scenario_key", "job_id"}:
+    if not isinstance(value, dict) or set(value) != {
+        "scenario_key",
+        "job_id",
+        "scenario_id",
+        "scenario_version",
+    }:
         raise RuntimeError("invalid demo job envelope")
     job_id = str(uuid.UUID(str(value["job_id"])))
     scenario_key = str(value["scenario_key"])
@@ -199,11 +209,29 @@ def _validated_demo_job(value: Any) -> dict[str, str] | None:
     expected_job_id = str(
         uuid.uuid5(uuid.NAMESPACE_URL, f"editorial-brain:{SCENARIO_ID}:{SCENARIO_VERSION}")
     )
-    if scenario_key != expected_key or job_id != expected_job_id:
+    scenario_id = str(value["scenario_id"])
+    scenario_version = str(value["scenario_version"])
+    legacy = (
+        scenario_key == expected_key
+        and job_id == expected_job_id
+        and scenario_id == SCENARIO_ID
+        and scenario_version == SCENARIO_VERSION
+    )
+    stage_f = (
+        scenario_key == f"JOB#{job_id}"
+        and scenario_id in STAGE_F_SCENARIO_IDS
+        and scenario_version == STAGE_F_SCENARIO_VERSION
+    )
+    if not (legacy or stage_f):
         raise RuntimeError("unrecognized demo scenario")
     if not os.environ.get("PRODUCER_JOB_TABLE", "").strip():
         raise RuntimeError("demo job table is not configured")
-    return {"scenario_key": scenario_key, "job_id": job_id}
+    return {
+        "scenario_key": scenario_key,
+        "job_id": job_id,
+        "scenario_id": scenario_id,
+        "scenario_version": scenario_version,
+    }
 
 
 def _begin_demo_job(job: dict[str, str]) -> int | None:

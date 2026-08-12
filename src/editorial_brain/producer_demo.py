@@ -10,6 +10,8 @@ from __future__ import annotations
 
 import hashlib
 import json
+import re
+import secrets
 import threading
 import time
 import uuid
@@ -22,9 +24,16 @@ from urllib.parse import urlsplit
 from .report_api import ApiResponse, SCHEMA_VERSION
 
 SCENARIO_ID = "planted-review-1011"
-SCENARIO_VERSION = "2026-08-03.14"
+SCENARIO_VERSION = "2026-08-08.1"
+STAGE_F_SCENARIO_VERSION = "2026-08-12.1"
+STAGE_F_SCENARIO_IDS = tuple(f"planted-review-{episode}" for episode in range(1011, 1023))
 MAX_REQUEST_BYTES = 1024
+MAX_CAMPAIGN_EXECUTIONS = 30
+MAX_NICKNAME_CHARS = 32
+VISITOR_TOKEN_HEADER = "X-Demo-Visitor"
 _JOB_PATH = "/api/demo/jobs/"
+_VISITOR_TOKEN_RE = re.compile(r"^[A-Za-z0-9_-]{24,64}$")
+_NICKNAME_RE = re.compile(r"^[A-Za-z0-9][A-Za-z0-9 ._'-]{0,31}$")
 
 
 @dataclass(frozen=True)
@@ -77,6 +86,9 @@ STAGES = (
 
 @dataclass(frozen=True)
 class DemoScenario:
+    scenario_id: str
+    scenario_version: str
+    title: str
     draft_path: Path
     result_run_id: str
     previous_run_ids: tuple[str, ...]
@@ -86,14 +98,16 @@ class DemoScenario:
         content = self.draft_path.read_bytes()
         text = content.decode("utf-8")
         return {
-            "scenario_id": SCENARIO_ID,
-            "scenario_version": SCENARIO_VERSION,
+            "scenario_id": self.scenario_id,
+            "scenario_version": self.scenario_version,
             "input_mode": "immutable_synthetic_fixture",
-            "title": "1011 — The Verification Tax",
+            "title": self.title,
             "show": "Synthetic Lens Demo",
             "archive_episode_count": self.archive_episode_count,
             "checks": ["C1", "C2", "C4"],
             "preview": _safe_preview(text),
+            "script": _public_script(text),
+            "filename": self.draft_path.name,
             "fixture_sha256_prefix": hashlib.sha256(content).hexdigest()[:12],
             "editable": False,
         }
@@ -110,6 +124,7 @@ class FixtureReplayWorkflow:
         *,
         monotonic: Callable[[], float] = time.monotonic,
         wall_time: Callable[[], float] = time.time,
+        job_id_seed: str | None = None,
     ) -> None:
         self.scenario = scenario
         self._monotonic = monotonic
@@ -118,7 +133,11 @@ class FixtureReplayWorkflow:
         self._started_monotonic: float | None = None
         self._started_wall_time: float | None = None
         self.job_id = str(
-            uuid.uuid5(uuid.NAMESPACE_URL, f"editorial-brain:{SCENARIO_ID}:{SCENARIO_VERSION}")
+            uuid.uuid5(
+                uuid.NAMESPACE_URL,
+                job_id_seed
+                or f"editorial-brain:{scenario.scenario_id}:{scenario.scenario_version}",
+            )
         )
 
     def start(self) -> tuple[dict[str, Any], bool]:
@@ -158,8 +177,8 @@ class FixtureReplayWorkflow:
         complete = elapsed >= STAGES[-1].complete_after_seconds
         return {
             "job_id": self.job_id,
-            "scenario_id": SCENARIO_ID,
-            "scenario_version": SCENARIO_VERSION,
+            "scenario_id": self.scenario.scenario_id,
+            "scenario_version": self.scenario.scenario_version,
             "mode": self.mode,
             "state": "complete" if complete else "running",
             "started_at": _utc_timestamp(started_at),
@@ -187,10 +206,142 @@ class FixtureReplayWorkflow:
         return self.scenario.previous_run_ids
 
 
-class ProducerDemoApi:
-    """HTTP-agnostic API for the immutable scenario and canonical local replay job."""
+class CampaignExhaustedError(RuntimeError):
+    """Raised when the bounded campaign has reserved all approved executions."""
 
-    def __init__(self, workflow: FixtureReplayWorkflow) -> None:
+
+class ScenarioAssignmentError(ValueError):
+    """Raised when a visitor tries to launch a scenario they were not assigned."""
+
+
+class CampaignReplayWorkflow:
+    """Thread-safe local Stage F campaign with best-effort visitor and hard global quotas."""
+
+    mode = "synthetic_fixture_replay"
+
+    def __init__(
+        self,
+        scenarios: Sequence[DemoScenario],
+        *,
+        max_executions: int = MAX_CAMPAIGN_EXECUTIONS,
+        monotonic: Callable[[], float] = time.monotonic,
+        wall_time: Callable[[], float] = time.time,
+        token_factory: Callable[[], str] | None = None,
+    ) -> None:
+        if len(scenarios) != 12:
+            raise ValueError("Stage F requires exactly 12 immutable scenarios.")
+        if len({scenario.scenario_id for scenario in scenarios}) != len(scenarios):
+            raise ValueError("Stage F scenario IDs must be unique.")
+        if not 1 <= max_executions <= MAX_CAMPAIGN_EXECUTIONS:
+            raise ValueError("Campaign execution limit must be between 1 and 30.")
+        self.scenarios = tuple(scenarios)
+        self.max_executions = max_executions
+        self._monotonic = monotonic
+        self._wall_time = wall_time
+        self._token_factory = token_factory or (lambda: secrets.token_urlsafe(24))
+        self._jobs: dict[str, FixtureReplayWorkflow] = {}
+        self._nicknames: dict[str, str | None] = {}
+        self._lock = threading.RLock()
+
+    def session(self, visitor_token: str | None) -> tuple[str, DemoScenario, dict[str, Any] | None]:
+        token = visitor_token or self._new_token()
+        if not valid_visitor_token(token):
+            raise ValueError("invalid visitor token")
+        scenario = self.assigned_scenario(token)
+        with self._lock:
+            job = self._jobs.get(token)
+        return token, scenario, job.job() if job is not None else None
+
+    def assigned_scenario(self, visitor_token: str) -> DemoScenario:
+        if not valid_visitor_token(visitor_token):
+            raise ValueError("invalid visitor token")
+        digest = hashlib.sha256(visitor_token.encode("ascii")).digest()
+        return self.scenarios[int.from_bytes(digest[:8], "big") % len(self.scenarios)]
+
+    def start(
+        self,
+        visitor_token: str,
+        scenario_id: str,
+        nickname: str | None,
+    ) -> tuple[dict[str, Any], bool]:
+        if not valid_visitor_token(visitor_token):
+            raise ValueError("invalid visitor token")
+        assigned = self.assigned_scenario(visitor_token)
+        if scenario_id != assigned.scenario_id:
+            raise ScenarioAssignmentError("scenario does not match the server assignment")
+        with self._lock:
+            existing = self._jobs.get(visitor_token)
+            if existing is not None:
+                return existing.job(), False
+            if len(self._jobs) >= self.max_executions:
+                raise CampaignExhaustedError("campaign execution allowance exhausted")
+            workflow = FixtureReplayWorkflow(
+                assigned,
+                monotonic=self._monotonic,
+                wall_time=self._wall_time,
+                job_id_seed=(
+                    f"editorial-brain:stage-f:{assigned.scenario_id}:"
+                    f"{assigned.scenario_version}:{visitor_token}"
+                ),
+            )
+            self._jobs[visitor_token] = workflow
+            self._nicknames[visitor_token] = nickname
+            job, _ = workflow.start()
+            return job, True
+
+    def job(self, visitor_token: str, job_id: str) -> dict[str, Any]:
+        if not valid_visitor_token(visitor_token):
+            raise ValueError("invalid visitor token")
+        with self._lock:
+            workflow = self._jobs.get(visitor_token)
+        if workflow is None or workflow.job_id != job_id:
+            raise LookupError("job not found")
+        return workflow.job()
+
+    def campaign_projection(self) -> dict[str, int | bool]:
+        with self._lock:
+            accepted = len(self._jobs)
+        return {
+            "accepted_executions": accepted,
+            "maximum_executions": self.max_executions,
+            "remaining_executions": max(0, self.max_executions - accepted),
+            "exhausted": accepted >= self.max_executions,
+        }
+
+    def visible_run_ids(self) -> tuple[str, ...]:
+        completed: list[str] = []
+        baseline: list[str] = []
+        with self._lock:
+            workflows = tuple(self._jobs.values())
+        for workflow in workflows:
+            if workflow.is_complete() and workflow.scenario.result_run_id not in completed:
+                completed.append(workflow.scenario.result_run_id)
+            for run_id in workflow.scenario.previous_run_ids:
+                if run_id not in baseline:
+                    baseline.append(run_id)
+        if not workflows:
+            for scenario in self.scenarios:
+                for run_id in scenario.previous_run_ids:
+                    if run_id not in baseline:
+                        baseline.append(run_id)
+        return tuple((*reversed(completed), *baseline))
+
+    def private_nickname(self, visitor_token: str) -> str | None:
+        with self._lock:
+            return self._nicknames.get(visitor_token)
+
+    def _new_token(self) -> str:
+        for _ in range(8):
+            token = self._token_factory()
+            if valid_visitor_token(token):
+                return token
+        raise RuntimeError("visitor token factory did not produce a valid token")
+
+
+class ProducerDemoApi:
+    """HTTP-agnostic API for the legacy scenario or bounded Stage F local campaign."""
+
+    def __init__(self, workflow: FixtureReplayWorkflow | CampaignReplayWorkflow) -> None:
         self.workflow = workflow
 
     def handle(
@@ -201,6 +352,7 @@ class ProducerDemoApi:
         body: bytes = b"",
         content_type: str | None = None,
         declared_length: int | None = None,
+        visitor_token: str | None = None,
     ) -> ApiResponse:
         headers = _headers()
         method = method.upper()
@@ -212,6 +364,19 @@ class ProducerDemoApi:
         if path == "/api/demo/scenario":
             if method != "GET":
                 return _method_not_allowed("GET, OPTIONS")
+            if isinstance(self.workflow, CampaignReplayWorkflow):
+                try:
+                    token, scenario, job = self.workflow.session(visitor_token)
+                except ValueError:
+                    return _error(400, "invalid_visitor", "The demo visitor token is invalid.")
+                return _ok(
+                    {
+                        "scenario": scenario.public_dict(),
+                        "job": job,
+                        "visitor_token": token,
+                        "campaign": self.workflow.campaign_projection(),
+                    }
+                )
             return _ok(
                 {
                     "scenario": self.workflow.scenario.public_dict(),
@@ -222,9 +387,46 @@ class ProducerDemoApi:
         if path == "/api/demo/reviews":
             if method != "POST":
                 return _method_not_allowed("POST, OPTIONS")
-            error = validate_start_request(body, content_type, declared_length)
+            payload, error = parse_start_request(body, content_type, declared_length)
             if error is not None:
                 return error
+            assert payload is not None
+            if isinstance(self.workflow, CampaignReplayWorkflow):
+                if not valid_visitor_token(visitor_token):
+                    return _error(400, "invalid_visitor", "A valid demo visitor token is required.")
+                try:
+                    job, created = self.workflow.start(
+                        str(visitor_token),
+                        str(payload["scenario_id"]),
+                        normalize_nickname(payload.get("nickname")),
+                    )
+                except ScenarioAssignmentError:
+                    return _error(
+                        409,
+                        "scenario_assignment_mismatch",
+                        "The requested scenario does not match this visitor's assignment.",
+                    )
+                except CampaignExhaustedError:
+                    return _error(
+                        429,
+                        "campaign_exhausted",
+                        "The bounded live-review campaign has reached its execution limit.",
+                    )
+                return ApiResponse(
+                    202 if created else 200,
+                    _envelope(
+                        data={
+                            "job": job,
+                            "created": created,
+                            "campaign": self.workflow.campaign_projection(),
+                        }
+                    ),
+                    headers,
+                )
+            if set(payload) != {"scenario_id"}:
+                return _error(400, "invalid_request", "Only the allowlisted scenario_id field is accepted.")
+            if payload["scenario_id"] != SCENARIO_ID:
+                return _error(404, "scenario_not_found", "Demo scenario not found.")
             job, created = self.workflow.start()
             return ApiResponse(
                 202 if created else 200,
@@ -240,6 +442,13 @@ class ProducerDemoApi:
                 job_id = str(uuid.UUID(raw_job_id))
             except ValueError:
                 return _error(400, "invalid_job_id", "job_id must be a UUID.")
+            if isinstance(self.workflow, CampaignReplayWorkflow):
+                if not valid_visitor_token(visitor_token):
+                    return _error(400, "invalid_visitor", "A valid demo visitor token is required.")
+                try:
+                    return _ok({"job": self.workflow.job(str(visitor_token), job_id)})
+                except LookupError:
+                    return _error(404, "job_not_found", "Demo job not found.")
             if job_id != self.workflow.job_id or not self.workflow.is_started():
                 return _error(404, "job_not_found", "Demo job not found.")
             return _ok({"job": self.workflow.job()})
@@ -267,16 +476,134 @@ def create_fixture_workflow(
     previous_run_ids = tuple(
         str(uuid.UUID(str(run["run_id"])))
         for run in runs
-        if str(run.get("run_id")) != run_id
+        if run.get("episode_ref") == "1010-draft"
     )
     episodes = [Path(path) for path in episode_paths]
     if not draft.is_file() or not episodes or not all(path.is_file() for path in episodes):
         raise FileNotFoundError("Producer demo requires the public synthetic draft and episode fixtures.")
     return FixtureReplayWorkflow(
-        DemoScenario(draft, run_id, previous_run_ids, len(episodes)),
+        DemoScenario(
+            SCENARIO_ID,
+            SCENARIO_VERSION,
+            "1011 — The Verification Tax",
+            draft,
+            run_id,
+            previous_run_ids,
+            len(episodes),
+        ),
         monotonic=monotonic,
         wall_time=wall_time,
     )
+
+
+def create_campaign_workflow(
+    *,
+    repo_root: str | Path,
+    manifest_path: str | Path,
+    report_fixture_path: str | Path,
+    episode_paths: Sequence[str | Path],
+    max_executions: int = MAX_CAMPAIGN_EXECUTIONS,
+    monotonic: Callable[[], float] = time.monotonic,
+    wall_time: Callable[[], float] = time.time,
+    token_factory: Callable[[], str] | None = None,
+) -> CampaignReplayWorkflow:
+    """Load and integrity-check the source-controlled Stage F registry for local replay."""
+    root = Path(repo_root).resolve()
+    manifest = json.loads(Path(manifest_path).read_text(encoding="utf-8"))
+    entries = manifest.get("scenarios")
+    if not isinstance(entries, list) or len(entries) != 12:
+        raise ValueError("Stage F manifest must contain exactly 12 scenarios.")
+    fixture = json.loads(Path(report_fixture_path).read_text(encoding="utf-8"))
+    runs = fixture.get("runs")
+    if not isinstance(runs, list):
+        raise ValueError("Stage F report fixture must contain a runs array.")
+    by_episode_ref = {str(run.get("episode_ref")): run for run in runs}
+    if len(by_episode_ref) != len(runs):
+        raise ValueError("Stage F report episode_ref values must be unique.")
+    baseline = by_episode_ref.get("1010-draft")
+    if baseline is None:
+        raise ValueError("Stage F requires the 1010 completed baseline report.")
+    baseline_run_id = str(uuid.UUID(str(baseline["run_id"])))
+    episodes = [Path(path) for path in episode_paths]
+    if not episodes or not all(path.is_file() for path in episodes):
+        raise FileNotFoundError("Stage F requires the public synthetic episode fixtures.")
+
+    scenarios: list[DemoScenario] = []
+    paths_seen: set[Path] = set()
+    for entry in entries:
+        if not isinstance(entry, Mapping):
+            raise ValueError("Each Stage F scenario entry must be an object.")
+        relative = Path(str(entry.get("draft_path", "")))
+        draft = (root / relative).resolve()
+        if root not in draft.parents or not draft.is_file():
+            raise FileNotFoundError("Stage F draft paths must resolve to repository files.")
+        if draft in paths_seen:
+            raise ValueError("Stage F draft paths must be unique.")
+        paths_seen.add(draft)
+        digest = hashlib.sha256(draft.read_bytes()).hexdigest()
+        if digest != entry.get("sha256"):
+            raise ValueError(f"Stage F digest mismatch for {relative.as_posix()}")
+        episode_ref = str(entry.get("result_episode_ref", ""))
+        result = by_episode_ref.get(episode_ref)
+        if result is None:
+            raise ValueError(f"Stage F report fixture is missing {episode_ref}")
+        scenarios.append(
+            DemoScenario(
+                scenario_id=str(entry["scenario_id"]),
+                scenario_version=str(entry["scenario_version"]),
+                title=str(entry["title"]),
+                draft_path=draft,
+                result_run_id=str(uuid.UUID(str(result["run_id"]))),
+                previous_run_ids=(baseline_run_id,),
+                archive_episode_count=len(episodes),
+            )
+        )
+    return CampaignReplayWorkflow(
+        scenarios,
+        max_executions=max_executions,
+        monotonic=monotonic,
+        wall_time=wall_time,
+        token_factory=token_factory,
+    )
+
+
+def parse_start_request(
+    body: bytes,
+    content_type: str | None,
+    declared_length: int | None,
+) -> tuple[Mapping[str, Any] | None, ApiResponse | None]:
+    if declared_length is not None and declared_length > MAX_REQUEST_BYTES:
+        return None, _error(413, "request_too_large", "Request body exceeds the 1 KiB limit.")
+    if len(body) > MAX_REQUEST_BYTES:
+        return None, _error(413, "request_too_large", "Request body exceeds the 1 KiB limit.")
+    media_type = str(content_type or "").split(";", 1)[0].strip().lower()
+    if media_type != "application/json":
+        return None, _error(415, "unsupported_media_type", "Content-Type must be application/json.")
+    try:
+        payload = json.loads(body.decode("utf-8"), object_pairs_hook=_unique_object)
+    except (UnicodeDecodeError, json.JSONDecodeError, ValueError):
+        return None, _error(400, "invalid_json", "Request body must be valid JSON with unique keys.")
+    if not isinstance(payload, Mapping) or "scenario_id" not in payload or not set(payload) <= {
+        "scenario_id",
+        "nickname",
+    }:
+        return None, _error(
+            400,
+            "invalid_request",
+            "Only scenario_id and an optional private nickname are accepted.",
+        )
+    if not isinstance(payload["scenario_id"], str) or not payload["scenario_id"]:
+        return None, _error(400, "invalid_request", "scenario_id must be a non-empty string.")
+    if "nickname" in payload:
+        try:
+            normalize_nickname(payload["nickname"])
+        except ValueError:
+            return None, _error(
+                400,
+                "invalid_nickname",
+                "Nickname must be 1–32 conservative display characters or omitted.",
+            )
+    return payload, None
 
 
 def validate_start_request(
@@ -284,26 +611,33 @@ def validate_start_request(
     content_type: str | None,
     declared_length: int | None,
 ) -> ApiResponse | None:
-    if declared_length is not None and declared_length > MAX_REQUEST_BYTES:
-        return _error(413, "request_too_large", "Request body exceeds the 1 KiB limit.")
-    if len(body) > MAX_REQUEST_BYTES:
-        return _error(413, "request_too_large", "Request body exceeds the 1 KiB limit.")
-    media_type = str(content_type or "").split(";", 1)[0].strip().lower()
-    if media_type != "application/json":
-        return _error(415, "unsupported_media_type", "Content-Type must be application/json.")
-    try:
-        payload = json.loads(body.decode("utf-8"), object_pairs_hook=_unique_object)
-    except (UnicodeDecodeError, json.JSONDecodeError, ValueError):
-        return _error(400, "invalid_json", "Request body must be valid JSON with unique keys.")
-    if not isinstance(payload, Mapping) or set(payload) != {"scenario_id"}:
-        return _error(
-            400,
-            "invalid_request",
-            "Only the allowlisted scenario_id field is accepted.",
-        )
+    """Backward-compatible Stage E validator for the single canonical scenario."""
+    payload, error = parse_start_request(body, content_type, declared_length)
+    if error is not None:
+        return error
+    assert payload is not None
+    if set(payload) != {"scenario_id"}:
+        return _error(400, "invalid_request", "Only the allowlisted scenario_id field is accepted.")
     if payload["scenario_id"] != SCENARIO_ID:
         return _error(404, "scenario_not_found", "Demo scenario not found.")
     return None
+
+
+def valid_visitor_token(value: Any) -> bool:
+    return isinstance(value, str) and bool(_VISITOR_TOKEN_RE.fullmatch(value))
+
+
+def normalize_nickname(value: Any) -> str | None:
+    if value is None:
+        return None
+    if not isinstance(value, str):
+        raise ValueError("nickname must be a string")
+    nickname = " ".join(value.strip().split())
+    if not nickname:
+        return None
+    if len(nickname) > MAX_NICKNAME_CHARS or not _NICKNAME_RE.fullmatch(nickname):
+        raise ValueError("nickname is outside the private display-name policy")
+    return nickname
 
 
 def public_scenario(*, fixture_sha256: str, archive_episode_count: int = 9) -> dict[str, Any]:
@@ -373,8 +707,8 @@ def live_job_projection(item: Mapping[str, Any]) -> dict[str, Any]:
     }
     return {
         "job_id": str(item["job_id"]),
-        "scenario_id": SCENARIO_ID,
-        "scenario_version": SCENARIO_VERSION,
+        "scenario_id": str(item.get("scenario_id") or SCENARIO_ID),
+        "scenario_version": str(item.get("scenario_version") or SCENARIO_VERSION),
         "mode": "live_execution",
         "state": state,
         "started_at": item.get("created_at"),
@@ -421,6 +755,34 @@ def _safe_preview(text: str) -> str:
             public_lines.append(line)
     preview = " ".join(public_lines[:8]).replace("**", "")
     return preview[:700] + ("…" if len(preview) > 700 else "")
+
+
+def _public_script(text: str) -> str:
+    """Remove fixture-only front matter/comments while preserving the complete public script."""
+    lines: list[str] = []
+    in_front_matter = False
+    front_matter_seen = False
+    in_comment = False
+    for raw_line in text.splitlines():
+        line = raw_line.rstrip()
+        stripped = line.strip()
+        if stripped == "---" and not front_matter_seen:
+            in_front_matter = True
+            front_matter_seen = True
+            continue
+        if stripped == "---" and in_front_matter:
+            in_front_matter = False
+            continue
+        if in_front_matter:
+            continue
+        if stripped.startswith("<!--"):
+            in_comment = True
+        if in_comment:
+            if stripped.endswith("-->"):
+                in_comment = False
+            continue
+        lines.append(line)
+    return "\n".join(lines).strip()
 
 
 def _utc_timestamp(value: float | None) -> str | None:

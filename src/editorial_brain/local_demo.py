@@ -8,7 +8,7 @@ from http.server import SimpleHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 from typing import Any
 
-from .producer_demo import MAX_REQUEST_BYTES, ProducerDemoApi
+from .producer_demo import MAX_REQUEST_BYTES, VISITOR_TOKEN_HEADER, ProducerDemoApi
 from .report_api import ReportApi, ReportSource
 
 
@@ -45,6 +45,7 @@ def create_server(
                     body=body,
                     content_type=self.headers.get("Content-Type"),
                     declared_length=declared_length,
+                    visitor_token=self.headers.get(VISITOR_TOKEN_HEADER),
                 )
             else:
                 response = api.handle(self.command, self.path)

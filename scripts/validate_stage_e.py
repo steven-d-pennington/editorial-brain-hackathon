@@ -23,10 +23,17 @@ except ModuleNotFoundError:  # Direct `python scripts/validate_stage_e.py` execu
     from judge_access import reveal, stack_output
 
 def request_json(
-    url: str, *, token: str, method: str = "GET", body: dict[str, Any] | None = None
+    url: str,
+    *,
+    token: str,
+    visitor_token: str | None = None,
+    method: str = "GET",
+    body: dict[str, Any] | None = None,
 ) -> tuple[int, dict[str, Any]]:
     encoded = None if body is None else json.dumps(body, separators=(",", ":")).encode("utf-8")
     headers = {"Accept": "application/json", "Authorization": f"Bearer {token}"}
+    if visitor_token:
+        headers["X-Demo-Visitor"] = visitor_token
     if encoded is not None:
         headers["Content-Type"] = "application/json"
     request = Request(url, data=encoded, headers=headers, method=method)
@@ -42,6 +49,7 @@ def request_with_transient_retry(
     url: str,
     *,
     token: str,
+    visitor_token: str | None = None,
     method: str = "GET",
     body: dict[str, Any] | None = None,
     attempts: int = 5,
@@ -50,7 +58,13 @@ def request_with_transient_retry(
     """Retry only transient gateway/concurrency responses for an idempotent demo request."""
 
     for attempt in range(attempts):
-        status, payload = request_json(url, token=token, method=method, body=body)
+        status, payload = request_json(
+            url,
+            token=token,
+            visitor_token=visitor_token,
+            method=method,
+            body=body,
+        )
         if status not in {429, 500, 502, 503, 504} or attempt == attempts - 1:
             return status, payload
         time.sleep(delay_seconds)
@@ -83,7 +97,11 @@ def validate(
     token = auth["AuthenticationResult"]["AccessToken"]
 
     status, scenario = request_json(f"{api_base}/api/demo/scenario", token=token)
-    if status != 200 or scenario.get("data", {}).get("scenario", {}).get("scenario_id") != SCENARIO_ID:
+    scenario_data = scenario.get("data", {})
+    scenario_id = scenario_data.get("scenario", {}).get("scenario_id")
+    visitor_token = scenario_data.get("visitor_token")
+    valid_stage_f = bool(visitor_token) and str(scenario_id).startswith("planted-review-")
+    if status != 200 or (scenario_id != SCENARIO_ID and not valid_stage_f):
         raise RuntimeError(f"authenticated scenario check failed safely with HTTP {status}")
     if inspect_only:
         data = scenario["data"]
@@ -93,12 +111,20 @@ def validate(
             "job_present": data.get("job") is not None,
         }
 
-    body = {"scenario_id": SCENARIO_ID}
+    body = {"scenario_id": scenario_id}
     first_status, first = request_json(
-        f"{api_base}/api/demo/reviews", token=token, method="POST", body=body
+        f"{api_base}/api/demo/reviews",
+        token=token,
+        visitor_token=visitor_token,
+        method="POST",
+        body=body,
     )
     second_status, second = request_with_transient_retry(
-        f"{api_base}/api/demo/reviews", token=token, method="POST", body=body
+        f"{api_base}/api/demo/reviews",
+        token=token,
+        visitor_token=visitor_token,
+        method="POST",
+        body=body,
     )
     if first_status not in {200, 202} or second_status != 200:
         raise RuntimeError(
@@ -122,6 +148,7 @@ def validate(
         job_status, payload = request_with_transient_retry(
             f"{api_base}/api/demo/jobs/{job_id}",
             token=token,
+            visitor_token=visitor_token,
             attempts=5,
             delay_seconds=1.0,
         )

@@ -4,9 +4,10 @@
 
 Editorial Brain turns an editorial archive into searchable memory, evaluates a new draft against
 that memory, and presents findings with inspectable evidence. The public deployment is deliberately
-narrow: anonymous users may read frozen synthetic reports, and an authenticated judge may launch
-one allowlisted synthetic scenario. There is no public arbitrary upload, prompt, SQL, or report
-write path.
+narrow: anonymous users may read allowlisted synthetic reports, and an authenticated judge session
+may launch one assigned script from an integrity-checked 12-script synthetic registry. An atomic
+campaign counter stops after 30 accepted executions. There is no public arbitrary upload, prompt,
+SQL, or report write path.
 
 ```mermaid
 flowchart TB
@@ -39,8 +40,8 @@ flowchart TB
     RR --> RA["GET-only report Lambda"]
     RA --> UI["CloudFront static UI"]
 
-    AU["Cognito-authenticated judge"] --> PA["API Gateway locked-sample adapter"]
-    PA --> DJ["DynamoDB idempotency and job state"]
+    AU["Cognito-authenticated judge"] --> PA["API Gateway assigned-sample adapter"]
+    PA --> DJ["DynamoDB visitor idempotency, cap, and job state"]
     DJ --> RL
 ```
 
@@ -84,7 +85,8 @@ The target is an inspectable chain from every finding to:
 The current implementation exposes citations, selected-source context, run configuration, and safe
 audit information where recorded. It does **not** claim complete traceability: ordered candidate
 sets, explicit selection rationale, reviewer accepted/dismissed/resolved transitions, and producing
-revision are still partial or planned. The UI says “unavailable” instead of inventing those fields.
+revision are still partial or planned. The UI groups those honest gaps as additional audit details
+instead of inventing evidence or presenting the review as broken.
 
 ## AWS and security boundary
 
@@ -95,8 +97,10 @@ revision are still partial or planned. The UI says “unavailable” instead of 
 - Lambda concurrency, timeouts, log retention, dead-letter queues, and object lifecycle policies
   bound cost and failure retention.
 - The anonymous report API supports only safe reads of frozen synthetic run IDs.
-- The producer API requires Cognito authentication and accepts only a server-pinned scenario and
-  draft hash. DynamoDB provides idempotency and bounded job status.
+- The producer API requires Cognito authentication and accepts only the server assignment for the
+  opaque browser-session visitor capability. DynamoDB atomically enforces one job per visitor and a
+  hard 30-execution campaign cap; the browser cannot submit script text, object paths, prompts, or
+  model configuration.
 - Real editorial material uses a private ingestion boundary and is never part of the public demo.
 
 The four CloudFormation templates separate data, compute, anonymous report, and authenticated demo

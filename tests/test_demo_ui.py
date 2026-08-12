@@ -55,16 +55,22 @@ def test_ui_entry_point_has_the_three_mvp_surfaces():
     assert all((UI / asset).is_file() for asset in parser.scripts + parser.stylesheets)
 
 
-def test_ui_uses_safe_text_rendering_and_names_trace_gaps():
+def test_ui_uses_safe_text_rendering_and_presents_trace_gaps_without_looking_broken():
     script = (UI / "app.js").read_text(encoding="utf-8")
 
     assert ".innerHTML" not in script
     assert "textContent" in script
-    assert "Candidate ranking unavailable" in script
-    assert "Reviewer disposition unavailable" in script
-    assert "Open for trace" in script
+    assert "Additional audit details" in script
+    assert "Private reviewer workflow is planned" in script
+    assert "Core evidence linked" in script
+    assert "Source linked" in script
+    assert "Open for evidence" in script
     assert "disposition.safe_context" in script
-    assert "Producing Git revision unavailable" in script
+    assert "Code revision is not attached" in script
+    assert "not being inferred or fabricated" in script
+    assert "Candidate ranking unavailable" not in script
+    assert "Reviewer disposition unavailable" not in script
+    assert "Trace partial" not in script
     assert "/api/runs" in script
     assert 'attrs: { id: "queue-heading" }' in script
 
@@ -80,13 +86,16 @@ def test_ui_keeps_technical_references_secondary_and_finding_summaries_concise()
     assert 'return "The Provenance Trap"' in script
 
 
-def test_ui_recognizes_the_completed_locked_run_without_an_authenticated_session():
+def test_ui_ties_just_processed_and_replay_to_the_current_visitor_job():
     script = (UI / "app.js").read_text(encoding="utf-8")
 
-    assert "function isCurrentLockedRun(run)" in script
-    assert 'startsWith("1011-stage-e-")' in script
-    assert "state.runs.some(isCurrentLockedRun)" in script
-    assert "The different locked sample has completed and is selected." in script
+    assert "function isCurrentVisitorRun(run)" in script
+    assert "state.demoJob.result_run_id === run.run_id" in script
+    assert "function isCurrentLockedRun(run)" not in script
+    assert "state.runs.some(isCurrentLockedRun)" not in script
+    completed_run = script[script.index("function completedLockedRun"):script.index("function configureCompletedReplay")]
+    assert 'state.demoJob?.state !== "complete"' in completed_run
+    assert "run.run_id === state.demoJob.result_run_id" in completed_run
 
 
 def test_ui_replays_a_completed_run_without_new_work_or_fabricated_telemetry():
@@ -112,10 +121,16 @@ def test_ui_replays_a_completed_run_without_new_work_or_fabricated_telemetry():
     assert 'id="producer-replay"' in markup
 
 
-def test_ui_submits_only_the_allowlisted_scenario_and_labels_fixture_replay():
+def test_ui_submits_only_the_assigned_scenario_and_private_nickname_and_labels_fixture_replay():
     script = (UI / "app.js").read_text(encoding="utf-8")
+    markup = (UI / "index.html").read_text(encoding="utf-8")
 
-    assert 'JSON.stringify({ scenario_id: state.scenario.scenario_id })' in script
+    assert "scenario_id: state.scenario.scenario_id" in script
+    assert "...(nickname ? { nickname } : {})" in script
+    assert '"X-Demo-Visitor": state.visitorToken' in script
+    assert 'id="producer-nickname"' in markup
+    assert 'id="producer-campaign"' in markup
+    assert "Complete assigned synthetic script" in markup
     assert "synthetic_fixture_replay" in script
     assert "Synthetic fixture replay" in script
     assert "script_key" not in script
@@ -153,8 +168,8 @@ def test_ui_gives_judges_a_calm_path_and_findings_an_evidence_path():
     assert "Run it live — optional" in markup
     assert "function evidencePath(finding)" in script
     assert "No citation recorded" in script
-    assert '"Trace boundary", trace' in script
-    assert "finding.trace.limitations" in script
+    assert '"Evidence status", trace' in script
+    assert "trace.limitations" in script
 
 
 def test_ui_explains_the_synthetic_memory_receipt_without_a_public_ingest_surface():
@@ -189,3 +204,57 @@ def test_desktop_review_surfaces_share_the_producer_content_width():
     assert "margin-inline: auto;" in styles
     assert "border-inline: 1px solid var(--line);" in styles
     assert "margin: 0.9rem auto 0.75rem;" in styles
+
+
+def test_ui_uses_progressive_disclosure_and_focused_navigation_on_small_screens():
+    script = (UI / "app.js").read_text(encoding="utf-8")
+    markup = (UI / "index.html").read_text(encoding="utf-8")
+    styles = (UI / "styles.css").read_text(encoding="utf-8")
+
+    assert {
+        "mobile-see-result",
+        "mobile-run-sample",
+        "producer-input-details",
+        "workflow-details",
+        "mobile-nav-runs",
+        "mobile-nav-findings",
+        "mobile-nav-evidence",
+        "mobile-back-runs",
+        "mobile-back-findings",
+        "runs-panel",
+        "queue-panel",
+        "detail-panel",
+    } <= _ids(markup)
+    assert 'window.matchMedia("(max-width: 700px)")' in script
+    assert "function setMobilePane" in script
+    assert "function syncResponsiveDisclosures" in script
+    assert 'state.mobilePane = "findings"' not in script
+    assert 'mobilePane: "findings"' in script
+    assert '@media (max-width: 1100px)' in styles
+    assert '@media (max-width: 700px)' in styles
+    assert '.workspace[data-mobile-pane="runs"] .queue-panel' in styles
+    assert '.workspace[data-mobile-pane="evidence"] .queue-panel' in styles
+    assert "position: sticky;" in styles
+
+
+def _ids(markup: str) -> set[str]:
+    parser = _Document()
+    parser.feed(markup)
+    return parser.ids
+
+
+def test_ui_explains_internal_check_codes_without_implying_a_standard_or_scale():
+    script = (UI / "app.js").read_text(encoding="utf-8")
+    markup = (UI / "index.html").read_text(encoding="utf-8")
+
+    assert "About check codes" in markup
+    assert "Editorial Brain check families, not severity or confidence levels" in markup
+    assert "Continuity — prior coverage" in markup
+    assert "Contradiction — conflicting assertions" in markup
+    assert "Character consistency — planned" in markup
+    assert "Style — house-rule matches" in markup
+    assert "Continuity (C1)" in markup
+    assert "Contradiction (C2)" in markup
+    assert "Style (C4)" in markup
+    assert '${checkNames[finding.check] || "Check"} (${finding.check})' in script
+    assert '${checkNames[finding.check] || "Finding"} (${finding.check})' in script

@@ -352,7 +352,7 @@ class ReportApi:
             "notice": (
                 "Synthetic local fixture; this is not deployed or live hackathon evidence."
                 if self.source.source_kind == "fixture"
-                else "Read-only allowlisted database projection; deployment must be verified separately."
+                else "Read-only allowlisted database projection over synthetic demo data."
             ),
         }
 

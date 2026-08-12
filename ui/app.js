@@ -9,9 +9,12 @@ const state = {
   check: "all",
   scenario: null,
   demoJob: null,
+  visitorToken: null,
+  campaign: null,
   producerAccessToken: null,
   runCache: new Map(),
   replayActive: false,
+  mobilePane: "findings",
 };
 
 const nodes = {
@@ -45,6 +48,8 @@ const nodes = {
   producerTitle: document.querySelector("#producer-title"),
   producerArchive: document.querySelector("#producer-archive"),
   producerChecks: document.querySelector("#producer-checks"),
+  producerCampaign: document.querySelector("#producer-campaign"),
+  producerNickname: document.querySelector("#producer-nickname"),
   producerPreview: document.querySelector("#producer-preview"),
   producerIntegrity: document.querySelector("#producer-integrity"),
   producerSubmit: document.querySelector("#producer-submit"),
@@ -64,6 +69,17 @@ const nodes = {
   telemetryUpdated: document.querySelector("#telemetry-updated"),
   workflowStages: document.querySelector("#workflow-stages"),
   openFindings: document.querySelector("#open-findings"),
+  memoryReceipt: document.querySelector("#memory-receipt"),
+  producerInputDetails: document.querySelector("#producer-input-details"),
+  workflowDetails: document.querySelector("#workflow-details"),
+  workspace: document.querySelector("#workspace"),
+  mobileSeeResult: document.querySelector("#mobile-see-result"),
+  mobileRunSample: document.querySelector("#mobile-run-sample"),
+  mobileNavRuns: document.querySelector("#mobile-nav-runs"),
+  mobileNavFindings: document.querySelector("#mobile-nav-findings"),
+  mobileNavEvidence: document.querySelector("#mobile-nav-evidence"),
+  mobileBackRuns: document.querySelector("#mobile-back-runs"),
+  mobileBackFindings: document.querySelector("#mobile-back-findings"),
 };
 
 const checkNames = {
@@ -114,6 +130,43 @@ const authConfigured = Boolean(producerApiBase && cognitoDomain && cognitoClient
 const authSessionKey = "editorial-brain-judge-session";
 const oauthStateKey = "editorial-brain-oauth-state";
 const oauthVerifierKey = "editorial-brain-oauth-verifier";
+const visitorSessionKey = "editorial-brain-demo-visitor";
+const mobileMedia = window.matchMedia("(max-width: 700px)");
+
+function isMobileLayout() {
+  return mobileMedia.matches;
+}
+
+function setMobilePane(pane, { scroll = false } = {}) {
+  if (!["runs", "findings", "evidence"].includes(pane)) return;
+  state.mobilePane = pane;
+  nodes.workspace.dataset.mobilePane = pane;
+  const navButtons = {
+    runs: nodes.mobileNavRuns,
+    findings: nodes.mobileNavFindings,
+    evidence: nodes.mobileNavEvidence,
+  };
+  for (const [key, button] of Object.entries(navButtons)) {
+    if (key === pane) button.setAttribute("aria-current", "page");
+    else button.removeAttribute("aria-current");
+  }
+  if (scroll && isMobileLayout()) {
+    nodes.workspace.scrollIntoView({ behavior: "smooth", block: "start" });
+  }
+}
+
+function syncResponsiveDisclosures() {
+  const open = !isMobileLayout();
+  nodes.memoryReceipt.open = open;
+  nodes.producerInputDetails.open = open;
+  nodes.workflowDetails.open = open;
+}
+
+function showProducerAction() {
+  const target = [nodes.producerForm, nodes.producerAuth, nodes.completedReplay]
+    .find((node) => node && !node.hidden) || nodes.producerDemo;
+  target.scrollIntoView({ behavior: "smooth", block: "start" });
+}
 
 function apiPath(path) {
   return `${apiBase}${path}`;
@@ -170,6 +223,7 @@ async function requestProducerJson(path, options = {}) {
     headers: {
       Accept: "application/json",
       Authorization: `Bearer ${state.producerAccessToken}`,
+      ...(state.visitorToken ? { "X-Demo-Visitor": state.visitorToken } : {}),
       ...(options.headers || {}),
     },
   });
@@ -179,6 +233,16 @@ async function requestProducerJson(path, options = {}) {
     throw new Error(payload.error?.message || `Request failed (${response.status})`);
   }
   return payload.data;
+}
+
+async function requestLocalProducerJson(path, options = {}) {
+  return requestJson(apiPath(path), {
+    ...options,
+    headers: {
+      ...(state.visitorToken ? { "X-Demo-Visitor": state.visitorToken } : {}),
+      ...(options.headers || {}),
+    },
+  });
 }
 
 function callbackUrl() {
@@ -285,7 +349,10 @@ function signOutProducer() {
 }
 
 function completedLockedRun() {
-  return state.runs.find((run) => run.status === "complete" && isCurrentLockedRun(run)) || null;
+  if (state.demoJob?.state !== "complete" || !state.demoJob.result_run_id) return null;
+  return state.runs.find((run) => (
+    run.status === "complete" && run.run_id === state.demoJob.result_run_id
+  )) || null;
 }
 
 function configureCompletedReplay() {
@@ -375,16 +442,25 @@ async function loadProducerDemo() {
   nodes.producerForm.hidden = authConfigured && !state.producerAccessToken;
   if (authConfigured && !state.producerAccessToken) return;
   try {
+    state.visitorToken = sessionStorage.getItem(visitorSessionKey);
     const data = authConfigured
       ? await requestProducerJson("/api/demo/scenario")
-      : await requestJson(apiPath("/api/demo/scenario"));
+      : await requestLocalProducerJson("/api/demo/scenario");
+    if (data.visitor_token) {
+      state.visitorToken = data.visitor_token;
+      sessionStorage.setItem(visitorSessionKey, state.visitorToken);
+    }
     state.scenario = data.scenario;
     state.demoJob = data.job || null;
+    state.campaign = data.campaign || null;
     nodes.producerShow.value = state.scenario.show;
     nodes.producerTitle.value = state.scenario.title;
     nodes.producerArchive.value = `${state.scenario.archive_episode_count} synthetic aired episodes`;
     nodes.producerChecks.value = state.scenario.checks.join(" · ");
-    nodes.producerPreview.value = state.scenario.preview;
+    nodes.producerPreview.value = state.scenario.script || state.scenario.preview;
+    nodes.producerCampaign.value = state.campaign
+      ? `${state.campaign.remaining_executions} of ${state.campaign.maximum_executions} live runs remain`
+      : "Bounded campaign";
     nodes.producerIntegrity.textContent =
       `Server-pinned fixture ${state.scenario.fixture_sha256_prefix} · browser edits are never accepted`;
     if (authConfigured) {
@@ -415,7 +491,7 @@ async function loadProducerDemo() {
         );
       }
     } else {
-      nodes.producerHeading.textContent = "Start a new locked review";
+      nodes.producerHeading.textContent = "Start your assigned synthetic review";
       nodes.producerForm.hidden = false;
       nodes.workflowProgress.hidden = true;
       setReportContext(
@@ -458,13 +534,22 @@ async function startProducerDemo(event) {
   try {
     const request = authConfigured
       ? requestProducerJson
-      : (path, options) => requestJson(apiPath(path), options);
+      : requestLocalProducerJson;
+    const nickname = nodes.producerNickname.value.trim();
     const data = await request("/api/demo/reviews", {
       method: "POST",
       headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ scenario_id: state.scenario.scenario_id }),
+      body: JSON.stringify({
+        scenario_id: state.scenario.scenario_id,
+        ...(nickname ? { nickname } : {}),
+      }),
     });
     state.demoJob = data.job;
+    state.campaign = data.campaign || state.campaign;
+    if (state.campaign) {
+      nodes.producerCampaign.value =
+        `${state.campaign.remaining_executions} of ${state.campaign.maximum_executions} live runs remain`;
+    }
     renderWorkflow();
     await pollWorkflow();
   } catch (error) {
@@ -482,7 +567,7 @@ async function pollWorkflow() {
       const path = `/api/demo/jobs/${encodeURIComponent(state.demoJob.job_id)}`;
       const data = authConfigured
         ? await requestProducerJson(path)
-        : await requestJson(apiPath(path));
+        : await requestLocalProducerJson(path);
       state.demoJob = data.job;
       renderWorkflow();
     } catch (error) {
@@ -589,7 +674,8 @@ async function openDemoFindings() {
   const runId = state.demoJob?.result_run_id || completedLockedRun()?.run_id;
   if (!runId) return;
   await selectRun(runId);
-  document.querySelector("#workspace")?.scrollIntoView({ behavior: "smooth", block: "start" });
+  setMobilePane("findings", { scroll: true });
+  if (!isMobileLayout()) nodes.workspace.scrollIntoView({ behavior: "smooth", block: "start" });
 }
 
 async function promoteCompletedReport(runId) {
@@ -636,9 +722,8 @@ function displayRunTitle(run) {
   return episodeNumber ? `Synthetic review ${episodeNumber}` : "Synthetic review";
 }
 
-function isCurrentLockedRun(run) {
-  const episodeRef = String(run.episode_ref || "");
-  return episodeRef === "1011-draft" || episodeRef.startsWith("1011-stage-e-");
+function isCurrentVisitorRun(run) {
+  return state.demoJob?.state === "complete" && state.demoJob.result_run_id === run.run_id;
 }
 
 function findingHeadline(finding) {
@@ -652,19 +737,24 @@ function findingHeadline(finding) {
   return `${checkNames[finding.check] || "Editorial"} finding`;
 }
 
-function traceChip(status) {
+function traceChip(status, sourcesLinked = true) {
   const detailRequired = status === "detail_required";
   return element("span", {
     className: `trace-chip ${
-      status === "complete" ? "" : detailRequired ? "detail-required" : "partial"
+      status === "complete" ? "" : detailRequired ? "detail-required" : sourcesLinked ? "evidence-linked" : "partial"
     }`.trim(),
-    text: status === "complete" ? "Trace complete" : detailRequired ? "Open for trace" : "Trace partial",
+    text: status === "complete"
+      ? "Audit trace complete"
+      : detailRequired
+        ? "Open for evidence"
+        : sourcesLinked
+          ? "Core evidence linked"
+          : "Source review needed",
   });
 }
 
 function runRoleChip(run) {
-  const isNew = (state.demoJob?.state === "complete"
-    && state.demoJob.result_run_id === run.run_id) || isCurrentLockedRun(run);
+  const isNew = isCurrentVisitorRun(run);
   return element("span", {
     className: `run-role-chip ${isNew ? "current" : "example"}`,
     text: isNew ? "Just processed" : "Completed example",
@@ -677,13 +767,6 @@ async function loadRuns(preferredRunId = null) {
     state.runs = data.runs || [];
     if (data.source?.notice) nodes.sourceNotice.textContent = data.source.notice;
     renderRuns();
-    if (!state.demoJob && state.runs.some(isCurrentLockedRun)) {
-      setReportContext(
-        "current",
-        "New review added",
-        "The different locked sample has completed and is selected. The original example remains available in Review runs."
-      );
-    }
     if (state.runs.length) {
       const selected = state.runs.some((run) => run.run_id === preferredRunId)
         ? preferredRunId
@@ -711,7 +794,10 @@ function runButton(run) {
       "aria-current": run.run_id === state.selectedRunId ? "true" : "false",
     },
   });
-  button.addEventListener("click", () => selectRun(run.run_id));
+  button.addEventListener("click", async () => {
+    await selectRun(run.run_id);
+    setMobilePane("findings", { scroll: true });
+  });
   const title = displayRunTitle(run);
   const severity = run.summary?.by_severity || {};
   button.append(
@@ -759,6 +845,7 @@ async function selectRun(runId) {
 function renderRun() {
   const run = state.run;
   const severity = run.summary.by_severity;
+  const sourcesLinked = run.findings.every((finding) => (finding.citations || []).length > 0);
   replace(
     nodes.runHeader,
     element("p", { className: "section-kicker", text: "Selected review" }),
@@ -767,7 +854,7 @@ function renderRun() {
         text: displayRunTitle(run),
         attrs: { id: "queue-heading" },
       }),
-      traceChip(run.trace_status),
+      traceChip(run.trace_status, sourcesLinked),
     ]),
     element("div", { className: "run-reference", text: run.episode_ref }),
     element("div", { className: "run-facts" }, [
@@ -810,17 +897,26 @@ function findingButton(finding, index) {
       "aria-current": index === state.selectedFindingIndex ? "true" : "false",
     },
   });
-  button.addEventListener("click", () => selectFinding(index));
+  button.addEventListener("click", () => {
+    selectFinding(index);
+    setMobilePane("evidence", { scroll: true });
+  });
   button.append(
     element("div", { className: "finding-card-inner" }, [
       element("div", { className: "finding-meta" }, [
         element("span", {
           className: `severity-label ${finding.severity}`,
-          text: `${finding.severity} · ${finding.check} ${checkNames[finding.check] || "Check"}`,
+          text: `${finding.severity} · ${checkNames[finding.check] || "Check"} (${finding.check})`,
         }),
         element("span", {
-          className: `trace-chip ${finding.trace.status === "complete" ? "" : "partial"}`.trim(),
-          text: finding.trace.status === "complete" ? "Trace complete" : "Trace partial",
+          className: `trace-chip ${
+            finding.trace.status === "complete" ? "" : (finding.citations || []).length ? "evidence-linked" : "partial"
+          }`.trim(),
+          text: finding.trace.status === "complete"
+            ? "Audit trace complete"
+            : (finding.citations || []).length
+              ? "Source linked"
+              : "Source needed",
         }),
       ]),
       element("h3", { text: findingHeadline(finding) }),
@@ -853,7 +949,7 @@ function renderNoFinding() {
 }
 
 function renderFinding(finding) {
-  const heading = `${finding.check} ${checkNames[finding.check] || "Finding"}`;
+  const heading = `${checkNames[finding.check] || "Finding"} (${finding.check})`;
   replace(
     nodes.findingDetail,
     element("header", { className: "detail-header" }, [
@@ -863,8 +959,14 @@ function renderFinding(finding) {
           text: finding.severity,
         }),
         element("span", {
-          className: `trace-chip ${finding.trace.status === "complete" ? "" : "partial"}`.trim(),
-          text: finding.trace.status === "complete" ? "Trace complete" : "Trace partial",
+          className: `trace-chip ${
+            finding.trace.status === "complete" ? "" : (finding.citations || []).length ? "evidence-linked" : "partial"
+          }`.trim(),
+          text: finding.trace.status === "complete"
+            ? "Audit trace complete"
+            : (finding.citations || []).length
+              ? "Source linked"
+              : "Source needed",
         }),
       ]),
       element("h2", { className: "detail-title", text: heading, attrs: { id: "detail-heading" } }),
@@ -877,8 +979,8 @@ function renderFinding(finding) {
     citationsSection(finding),
     candidateSection(finding),
     decisionSection(finding),
-    provenanceSection(finding),
-    limitationsSection(finding)
+    reviewerOutcomeSection(finding),
+    auditDetailsSection(finding)
   );
 }
 
@@ -889,16 +991,17 @@ function evidencePath(finding) {
     : citation?.rule_id !== undefined
       ? `Style rule ${citation.rule_id}`
       : "No citation recorded";
-  const gaps = (finding.trace.limitations || []).length;
   const trace = finding.trace.status === "complete"
-    ? "Complete"
-    : `Partial · ${gaps} ${gaps === 1 ? "gap" : "gaps"} named`;
+    ? "Full audit trace recorded"
+    : (finding.citations || []).length
+      ? "Core evidence recorded"
+      : "Source needs review";
   const steps = [
     ["Draft evidence", finding.draft_seq !== null && finding.draft_seq !== undefined
       ? `Segment ${finding.draft_seq}` : "Excerpt recorded"],
-    ["Check applied", `${finding.check} · ${checkNames[finding.check] || "Editorial check"}`],
+    ["Check applied", `${checkNames[finding.check] || "Editorial check"} (${finding.check})`],
     [finding.rule_id ? "Recorded rule" : "Recorded source", source],
-    ["Trace boundary", trace],
+    ["Evidence status", trace],
   ];
   return element("section", { className: "evidence-path", attrs: { "aria-label": "Finding evidence path" } },
     steps.map(([label, value], index) => element("div", { className: "evidence-step" }, [
@@ -922,7 +1025,10 @@ function citationsSection(finding) {
   return element("section", { className: "trace-section" }, [
     element("div", { className: "trace-title-row" }, [
       element("h3", { text: finding.rule_id ? "Rule citation" : "Cited source" }),
-      element("span", { className: "trace-chip", text: citations.length ? "Available" : "Unavailable" }),
+      element("span", {
+        className: `trace-chip ${citations.length ? "evidence-linked" : "partial"}`,
+        text: citations.length ? (finding.rule_id ? "Rule recorded" : "Source recorded") : "Source missing",
+      }),
     ]),
     list,
   ]);
@@ -937,8 +1043,13 @@ function citationCard(citation) {
     ]);
   }
   const identity = [
-    citation.segment_id ? `segment ${citation.segment_id}` : null,
+    citation.segment_id
+      ? `segment ${citation.segment_id}`
+      : citation.seq !== undefined
+        ? `archive segment ${citation.seq}`
+        : null,
     citation.claim_id ? `claim ${citation.claim_id}` : null,
+    citation.speaker || null,
     citation.similarity !== undefined ? `similarity ${Number(citation.similarity).toFixed(2)}` : null,
   ].filter(Boolean).join(" · ");
   return element("li", { className: "citation-card" }, [
@@ -946,7 +1057,7 @@ function citationCard(citation) {
       className: "citation-label",
       text: `Episode ${citation.episode_id}${citation.episode_title ? ` — ${citation.episode_title}` : ""}`,
     }),
-    element("div", { className: "citation-meta", text: identity || "Citation identifiers unavailable" }),
+    element("div", { className: "citation-meta", text: identity || "Episode-level source citation" }),
     citation.prior_claim || citation.quote
       ? element("blockquote", { className: "citation-quote", text: citation.prior_claim || citation.quote })
       : null,
@@ -955,29 +1066,14 @@ function citationCard(citation) {
 
 function candidateSection(finding) {
   const candidateSet = finding.trace.candidate_set;
-  let content;
-  if (candidateSet.status === "available") {
-    content = candidateSet.items.length
-      ? candidateList(candidateSet.items)
-      : element("div", { className: "citation-card", text: "The persisted candidate set is empty." });
-  } else if (candidateSet.status === "not_applicable") {
-    content = element("div", {
-      className: "unavailable-card",
-      text: "Retrieval ranking does not apply to this deterministic style finding. Rule version and selection rationale are not yet persisted.",
-    });
-  } else {
-    content = element("div", {
-      className: "unavailable-card",
-      text: "Candidate ranking unavailable. The current review stores selected citations, not the ordered retrieval set or rejection rationale.",
-    });
-  }
+  if (candidateSet.status !== "available") return null;
+  const content = candidateSet.items.length
+    ? candidateList(candidateSet.items)
+    : element("div", { className: "citation-card", text: "No retrieval candidates met the persisted selection policy." });
   return element("section", { className: "trace-section" }, [
     element("div", { className: "trace-title-row" }, [
-      element("h3", { text: "Retrieval candidates" }),
-      element("span", {
-        className: `trace-chip ${candidateSet.status === "available" ? "" : "partial"}`.trim(),
-        text: candidateSet.status,
-      }),
+      element("h3", { text: "How the source was selected" }),
+      element("span", { className: "trace-chip evidence-linked", text: "Candidate set recorded" }),
     ]),
     content,
   ]);
@@ -989,7 +1085,7 @@ function candidateList(items) {
     list.append(
       element("li", { className: "citation-card" }, [
         element("div", { className: "citation-label", text: `Rank ${item.rank ?? "?"} · ${item.selected ? "selected" : "not selected"}` }),
-        element("div", { className: "citation-meta", text: `Score ${item.score ?? "unavailable"}` }),
+        element("div", { className: "citation-meta", text: item.score === undefined ? "Score not recorded" : `Score ${item.score}` }),
         item.rationale ? element("p", { text: item.rationale }) : null,
       ])
     );
@@ -1001,16 +1097,7 @@ function decisionSection(finding) {
   const trace = finding.trace;
   const events = trace.decision.events || [];
   const list = element("ul", { className: "audit-list" });
-  if (!events.length) {
-    list.append(
-      element("li", {
-        className: "unavailable-card",
-        text: finding.check === "C4"
-          ? "This is a deterministic style-rule result. Rule versioning is not yet recorded."
-          : "No safely attributable decision event is available for this finding.",
-      })
-    );
-  } else {
+  if (events.length) {
     for (const event of events) list.append(auditCard(event));
   }
 
@@ -1025,15 +1112,31 @@ function decisionSection(finding) {
     );
   }
 
+  if (!events.length && !config.childElementCount) {
+    if (finding.check !== "C4") return null;
+    return element("section", { className: "trace-section" }, [
+      element("div", { className: "trace-title-row" }, [
+        element("h3", { text: "How this was detected" }),
+        element("span", { className: "trace-chip evidence-linked", text: "Deterministic rule" }),
+      ]),
+      element("p", {
+        text: "The quoted draft span matched the recorded house-style rule directly. Retrieval ranking was not required for this check.",
+      }),
+    ]);
+  }
+
   return element("section", { className: "trace-section" }, [
     element("div", { className: "trace-title-row" }, [
-      element("h3", { text: "Decision and safe audit" }),
-      element("span", { className: "trace-chip partial", text: trace.decision.status }),
+      element("h3", { text: "Recorded run information" }),
+      element("span", {
+        className: `trace-chip ${trace.decision.status === "direct" ? "" : "detail-required"}`,
+        text: trace.decision.status === "direct" ? "Finding linked" : "Run-level record",
+      }),
     ]),
     element("p", {
       text: events.length
-        ? "These model records belong to the run; the current schema cannot prove which event produced this exact finding."
-        : "Only evidence actually present in the read model is shown.",
+        ? "These sanitized model records belong to this review run. A direct finding-to-event link is listed under additional audit details when it has not yet been recorded."
+        : "The configuration below was recorded for this review run.",
     }),
     list,
     config.childElementCount ? config : null,
@@ -1044,50 +1147,71 @@ function auditCard(event) {
   const detail = event.detail || {};
   const tokens = (detail.input_tokens ?? null) !== null
     ? `${detail.input_tokens} input / ${detail.output_tokens ?? 0} output tokens`
-    : "Token counts unavailable";
+    : "Token counts not recorded";
   return element("li", { className: "audit-card" }, [
     element("div", { className: "audit-action", text: event.action || "Audit event" }),
     element("div", { className: "audit-meta", text: `${event.model || "No model"} · ${formatDate(event.timestamp)}` }),
-    element("div", { className: "audit-meta", text: `${tokens} · prompt hash ${detail.prompt_hash || "unavailable"}` }),
+    element("div", { className: "audit-meta", text: detail.prompt_hash ? `${tokens} · prompt hash ${detail.prompt_hash}` : tokens }),
   ]);
 }
 
-function provenanceSection(finding) {
+function reviewerOutcomeSection(finding) {
   const trace = finding.trace;
-  const revision = trace.code_revision;
   const disposition = trace.reviewer_disposition;
+  if (!disposition || disposition.status === "unavailable") return null;
   return element("section", { className: "trace-section" }, [
-    element("h3", { text: "Revision and editorial outcome" }),
+    element("div", { className: "trace-title-row" }, [
+      element("h3", { text: "Editorial outcome" }),
+      element("span", { className: "trace-chip evidence-linked", text: "Reviewer recorded" }),
+    ]),
     element("ul", { className: "citation-list" }, [
       element("li", {
-        className: revision ? "citation-card" : "unavailable-card",
-        text: revision
-          ? `Produced by commit ${revision.git_sha}${revision.dirty ? " (dirty working tree)" : ""}`
-          : "Producing Git revision unavailable. This local source cannot support a submitted-commit claim.",
-      }),
-      element("li", {
-        className: disposition.status === "unavailable" ? "unavailable-card" : "citation-card",
-        text: disposition.status === "unavailable"
-          ? "Reviewer disposition unavailable. Open/accepted/dismissed/resolved transitions are not implemented yet."
-          : `Reviewer disposition: ${disposition.disposition}${disposition.safe_context ? ` — ${disposition.safe_context}` : ""}`,
-      }),
-      element("li", {
-        className: trace.evidence_ref ? "citation-card" : "unavailable-card",
-        text: trace.evidence_ref
-          ? `Redacted evidence: ${trace.evidence_ref}`
-          : "Redacted run evidence reference unavailable.",
+        className: "citation-card",
+        text: `Reviewer disposition: ${disposition.disposition}${disposition.safe_context ? ` — ${disposition.safe_context}` : ""}`,
       }),
     ]),
   ]);
 }
 
-function limitationsSection(finding) {
+function auditDetailsSection(finding) {
+  const trace = finding.trace;
+  const revision = trace.code_revision;
+  const disposition = trace.reviewer_disposition;
+  const gaps = trace.limitations || [];
+  if (trace.status === "complete" && !gaps.length) return null;
   const list = element("ul", { className: "limitation-list" });
-  for (const limitation of finding.trace.limitations || []) {
+  for (const limitation of gaps) {
     list.append(element("li", { text: limitation }));
   }
-  return element("section", { className: "trace-section" }, [
-    element("h3", { text: "Known trace gaps" }),
+  const facts = element("ul", { className: "audit-boundary-list" }, [
+    element("li", {
+      text: revision
+        ? `Code revision: ${revision.git_sha}${revision.dirty ? " (local changes present)" : ""}`
+        : "Code revision is not attached to this finding record.",
+    }),
+    element("li", {
+      text: disposition?.status === "unavailable"
+        ? "Private reviewer workflow is planned; no reviewer decision is claimed for this finding."
+        : `Reviewer disposition: ${disposition?.disposition || disposition?.status || "recorded"}.`,
+    }),
+    element("li", {
+      text: trace.evidence_ref
+        ? `Redacted evidence reference: ${trace.evidence_ref}`
+        : "A redacted evidence reference is not attached to this finding record.",
+    }),
+  ]);
+  return element("details", { className: "trace-disclosure" }, [
+    element("summary", {}, [
+      element("span", { text: "Additional audit details" }),
+      element("span", {
+        className: "trace-chip detail-required",
+        text: `${gaps.length} ${gaps.length === 1 ? "planned field" : "planned fields"}`,
+      }),
+    ]),
+    element("p", {
+      text: "The finding and its cited evidence are inspectable above. These additional provenance fields are not yet complete and are not being inferred or fabricated.",
+    }),
+    facts,
     list,
   ]);
 }
@@ -1109,8 +1233,22 @@ nodes.openFindings.addEventListener("click", openDemoFindings);
 nodes.producerSignIn.addEventListener("click", signInProducer);
 nodes.producerSignOut.addEventListener("click", signOutProducer);
 nodes.producerReplay.addEventListener("click", replayCompletedWorkflow);
+nodes.mobileSeeResult.addEventListener("click", () => setMobilePane("findings", { scroll: true }));
+nodes.mobileRunSample.addEventListener("click", showProducerAction);
+nodes.mobileNavRuns.addEventListener("click", () => setMobilePane("runs", { scroll: true }));
+nodes.mobileNavFindings.addEventListener("click", () => setMobilePane("findings", { scroll: true }));
+nodes.mobileNavEvidence.addEventListener("click", () => setMobilePane("evidence", { scroll: true }));
+nodes.mobileBackRuns.addEventListener("click", () => setMobilePane("runs", { scroll: true }));
+nodes.mobileBackFindings.addEventListener("click", () => setMobilePane("findings", { scroll: true }));
+if (typeof mobileMedia.addEventListener === "function") {
+  mobileMedia.addEventListener("change", syncResponsiveDisclosures);
+} else {
+  mobileMedia.addListener(syncResponsiveDisclosures);
+}
 
 async function initialize() {
+  syncResponsiveDisclosures();
+  setMobilePane(state.mobilePane);
   try {
     await exchangeAuthorizationCode();
   } catch (error) {

@@ -1,7 +1,8 @@
 AWSTemplateFormatVersion: '2010-09-09'
 Description: >
-  Editorial Brain Stage E authenticated bounded producer demo. Accepts only one immutable synthetic
-  scenario, uses a DynamoDB conditional-write control gate, and invokes the existing review Lambda.
+  Editorial Brain Stage E/F authenticated bounded producer demo. Stage F assigns one of twelve
+  immutable synthetic scenarios and uses DynamoDB transactional visitor/campaign control before
+  invoking the existing review Lambda.
   No arbitrary upload, public write route, VPC, NAT gateway, WAF, or provisioned capacity is created.
 
 Parameters:
@@ -49,6 +50,19 @@ Parameters:
     AllowedValues: ['false', 'true']
     Description: False disables both job creation and stream dispatch without deleting evidence.
 
+  StageFEnabled:
+    Type: String
+    Default: 'false'
+    AllowedValues: ['false', 'true']
+    Description: False keeps the twelve-scenario campaign disabled without deleting prior evidence.
+
+  CampaignMaxExecutions:
+    Type: Number
+    Default: 30
+    MinValue: 1
+    MaxValue: 30
+    Description: Hard accepted-execution ceiling; failed dispatches are not refunded.
+
   LogRetentionDays:
     Type: Number
     Default: 14
@@ -62,6 +76,10 @@ Parameters:
 
 Conditions:
   StageEIsEnabled: !Equals [!Ref StageEEnabled, 'true']
+  StageFIsEnabled: !Equals [!Ref StageFEnabled, 'true']
+  AnyLauncherEnabled: !Or
+    - !Condition StageEIsEnabled
+    - !Condition StageFIsEnabled
 
 Resources:
   JudgeUserPool:
@@ -185,10 +203,42 @@ Resources:
               - Effect: Allow
                 Action: [s3:GetObject, s3:GetObjectVersion]
                 Resource:
-                  Fn::Sub:
-                    - 'arn:${AWS::Partition}:s3:::${BucketName}/drafts/SAMPLE/1011-draft.md'
-                    - BucketName:
-                        Fn::ImportValue: !Sub '${ProjectName}-scripts-bucket'
+                  - Fn::Sub:
+                      - 'arn:${AWS::Partition}:s3:::${BucketName}/drafts/SAMPLE/1011-draft.md'
+                      - BucketName: { Fn::ImportValue: !Sub '${ProjectName}-scripts-bucket' }
+                  - Fn::Sub:
+                      - 'arn:${AWS::Partition}:s3:::${BucketName}/drafts/SAMPLE/1012-draft.md'
+                      - BucketName: { Fn::ImportValue: !Sub '${ProjectName}-scripts-bucket' }
+                  - Fn::Sub:
+                      - 'arn:${AWS::Partition}:s3:::${BucketName}/drafts/SAMPLE/1013-draft.md'
+                      - BucketName: { Fn::ImportValue: !Sub '${ProjectName}-scripts-bucket' }
+                  - Fn::Sub:
+                      - 'arn:${AWS::Partition}:s3:::${BucketName}/drafts/SAMPLE/1014-draft.md'
+                      - BucketName: { Fn::ImportValue: !Sub '${ProjectName}-scripts-bucket' }
+                  - Fn::Sub:
+                      - 'arn:${AWS::Partition}:s3:::${BucketName}/drafts/SAMPLE/1015-draft.md'
+                      - BucketName: { Fn::ImportValue: !Sub '${ProjectName}-scripts-bucket' }
+                  - Fn::Sub:
+                      - 'arn:${AWS::Partition}:s3:::${BucketName}/drafts/SAMPLE/1016-draft.md'
+                      - BucketName: { Fn::ImportValue: !Sub '${ProjectName}-scripts-bucket' }
+                  - Fn::Sub:
+                      - 'arn:${AWS::Partition}:s3:::${BucketName}/drafts/SAMPLE/1017-draft.md'
+                      - BucketName: { Fn::ImportValue: !Sub '${ProjectName}-scripts-bucket' }
+                  - Fn::Sub:
+                      - 'arn:${AWS::Partition}:s3:::${BucketName}/drafts/SAMPLE/1018-draft.md'
+                      - BucketName: { Fn::ImportValue: !Sub '${ProjectName}-scripts-bucket' }
+                  - Fn::Sub:
+                      - 'arn:${AWS::Partition}:s3:::${BucketName}/drafts/SAMPLE/1019-draft.md'
+                      - BucketName: { Fn::ImportValue: !Sub '${ProjectName}-scripts-bucket' }
+                  - Fn::Sub:
+                      - 'arn:${AWS::Partition}:s3:::${BucketName}/drafts/SAMPLE/1020-draft.md'
+                      - BucketName: { Fn::ImportValue: !Sub '${ProjectName}-scripts-bucket' }
+                  - Fn::Sub:
+                      - 'arn:${AWS::Partition}:s3:::${BucketName}/drafts/SAMPLE/1021-draft.md'
+                      - BucketName: { Fn::ImportValue: !Sub '${ProjectName}-scripts-bucket' }
+                  - Fn::Sub:
+                      - 'arn:${AWS::Partition}:s3:::${BucketName}/drafts/SAMPLE/1022-draft.md'
+                      - BucketName: { Fn::ImportValue: !Sub '${ProjectName}-scripts-bucket' }
               - Effect: Allow
                 Action: lambda:InvokeFunction
                 Resource:
@@ -207,7 +257,7 @@ Resources:
     DependsOn: ProducerLogGroup
     Properties:
       FunctionName: !Sub '${ProjectName}-producer-api'
-      Description: Authenticated adapter for one immutable synthetic Editorial Brain review.
+      Description: Authenticated adapter for the bounded immutable synthetic Editorial Brain campaign.
       Runtime: python3.12
       Architectures: [x86_64]
       Handler: editorial_brain.producer_api_handler.lambda_handler
@@ -219,6 +269,10 @@ Resources:
       Environment:
         Variables:
           STAGE_E_ENABLED: !Ref StageEEnabled
+          STAGE_F_ENABLED: !Ref StageFEnabled
+          CAMPAIGN_MAX_EXECUTIONS: !Ref CampaignMaxExecutions
+          STAGE_F_MANIFEST_PATH: /var/task/stage_f/stage-f-scenarios.json
+          STAGE_F_DRAFT_DIR: /var/task/stage_f/drafts
           PRODUCER_JOB_TABLE: !Ref JobsTable
           JOB_RETENTION_DAYS: !Ref JobRetentionDays
           PINNED_DRAFT_KEY: drafts/SAMPLE/1011-draft.md
@@ -237,7 +291,7 @@ Resources:
 
   JobStreamMapping:
     Type: AWS::Lambda::EventSourceMapping
-    Condition: StageEIsEnabled
+    Condition: AnyLauncherEnabled
     Properties:
       BatchSize: 1
       BisectBatchOnFunctionError: true
@@ -262,10 +316,54 @@ Resources:
           - Effect: Allow
             Action: s3:GetObjectVersion
             Resource:
-              Fn::Sub:
-                - 'arn:${AWS::Partition}:s3:::${BucketName}/drafts/SAMPLE/1011-draft.md'
-                - BucketName:
-                    Fn::ImportValue: !Sub '${ProjectName}-scripts-bucket'
+              - Fn::Sub:
+                  - 'arn:${AWS::Partition}:s3:::${BucketName}/drafts/SAMPLE/1011-draft.md'
+                  - BucketName:
+                      Fn::ImportValue: !Sub '${ProjectName}-scripts-bucket'
+              - Fn::Sub:
+                  - 'arn:${AWS::Partition}:s3:::${BucketName}/drafts/SAMPLE/1012-draft.md'
+                  - BucketName:
+                      Fn::ImportValue: !Sub '${ProjectName}-scripts-bucket'
+              - Fn::Sub:
+                  - 'arn:${AWS::Partition}:s3:::${BucketName}/drafts/SAMPLE/1013-draft.md'
+                  - BucketName:
+                      Fn::ImportValue: !Sub '${ProjectName}-scripts-bucket'
+              - Fn::Sub:
+                  - 'arn:${AWS::Partition}:s3:::${BucketName}/drafts/SAMPLE/1014-draft.md'
+                  - BucketName:
+                      Fn::ImportValue: !Sub '${ProjectName}-scripts-bucket'
+              - Fn::Sub:
+                  - 'arn:${AWS::Partition}:s3:::${BucketName}/drafts/SAMPLE/1015-draft.md'
+                  - BucketName:
+                      Fn::ImportValue: !Sub '${ProjectName}-scripts-bucket'
+              - Fn::Sub:
+                  - 'arn:${AWS::Partition}:s3:::${BucketName}/drafts/SAMPLE/1016-draft.md'
+                  - BucketName:
+                      Fn::ImportValue: !Sub '${ProjectName}-scripts-bucket'
+              - Fn::Sub:
+                  - 'arn:${AWS::Partition}:s3:::${BucketName}/drafts/SAMPLE/1017-draft.md'
+                  - BucketName:
+                      Fn::ImportValue: !Sub '${ProjectName}-scripts-bucket'
+              - Fn::Sub:
+                  - 'arn:${AWS::Partition}:s3:::${BucketName}/drafts/SAMPLE/1018-draft.md'
+                  - BucketName:
+                      Fn::ImportValue: !Sub '${ProjectName}-scripts-bucket'
+              - Fn::Sub:
+                  - 'arn:${AWS::Partition}:s3:::${BucketName}/drafts/SAMPLE/1019-draft.md'
+                  - BucketName:
+                      Fn::ImportValue: !Sub '${ProjectName}-scripts-bucket'
+              - Fn::Sub:
+                  - 'arn:${AWS::Partition}:s3:::${BucketName}/drafts/SAMPLE/1020-draft.md'
+                  - BucketName:
+                      Fn::ImportValue: !Sub '${ProjectName}-scripts-bucket'
+              - Fn::Sub:
+                  - 'arn:${AWS::Partition}:s3:::${BucketName}/drafts/SAMPLE/1021-draft.md'
+                  - BucketName:
+                      Fn::ImportValue: !Sub '${ProjectName}-scripts-bucket'
+              - Fn::Sub:
+                  - 'arn:${AWS::Partition}:s3:::${BucketName}/drafts/SAMPLE/1022-draft.md'
+                  - BucketName:
+                      Fn::ImportValue: !Sub '${ProjectName}-scripts-bucket'
           - Effect: Allow
             Action: lambda:InvokeFunction
             Resource:
@@ -281,7 +379,7 @@ Resources:
       ProtocolType: HTTP
       CorsConfiguration:
         AllowCredentials: false
-        AllowHeaders: [Authorization, Content-Type]
+        AllowHeaders: [Authorization, Content-Type, X-Demo-Visitor]
         AllowMethods: [GET, POST]
         AllowOrigins: [!Ref PublicUiOrigin]
         MaxAge: 300
@@ -375,6 +473,10 @@ Outputs:
     Value: !Ref JobsTable
   StageEEnabled:
     Value: !Ref StageEEnabled
+  StageFEnabled:
+    Value: !Ref StageFEnabled
+  CampaignMaxExecutions:
+    Value: !Ref CampaignMaxExecutions
   LogRetentionDays:
     Value: !Ref LogRetentionDays
   JobRetentionDays:

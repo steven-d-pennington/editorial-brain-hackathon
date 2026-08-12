@@ -11,8 +11,8 @@ raw operational logs.
 | Archive ingestion | 9 episodes, 117 segments, 115 claims | Synthetic corpus only |
 | Vector retrieval | hit@1 0.80, hit@5 1.00, MRR 0.875 | Ten paraphrased known-answer queries; Titan V2, 1,024 dimensions |
 | Distributed indexes | `seg_embed_idx` and `claim_embed_idx` present and used | CockroachDB Cloud synthetic schema |
-| Automated validation | 463 tests pass; 9 episodes/117 segments dry-run; four CloudFormation templates lint | Local, no cloud calls |
-| Live locked sample | Four planted findings: one C1, one C2, two C4 | Different draft from the preloaded completed example |
+| Automated validation | 480 tests pass; 9 episodes/117 segments dry-run; 12-script registry integrity; four CloudFormation templates lint | Local, no cloud calls |
+| Live Stage F campaign | One accepted execution plus one idempotent retry produced one complete cited finding; counter 1/30 at verification | One of 12 immutable synthetic assignments; not a claim about all 12 outcomes |
 
 Retrieval acceptance gates in `scripts/retrieval_check.py` are hit@1 >= 0.50, hit@5 >= 0.80, MRR
 >= 0.60, with every planted continuity query present in the top five. The measured run exceeded all
@@ -30,15 +30,17 @@ the product's retrieval code and is not counted merely because a connection succ
 
 ## End-to-end workflow
 
-The public site presents two intentionally different runs:
+The public site presents accumulated, intentionally different synthetic runs:
 
-- a completed example that is useful without authentication; and
-- an authenticated, immutable sample that progresses through input verification, parsing,
-  continuity retrieval, contradiction adjudication, house-style checks, and report publication.
+- completed examples that are useful without authentication; and
+- one complete immutable script assigned from a 12-script registry to each authenticated browser
+  session, progressing through input verification, parsing, continuity retrieval, contradiction
+  adjudication, house-style checks, and report publication.
 
 The browser polls safe job status and then reads the finished report through a GET-only API. The
-write methods on the anonymous report surface return `405`. Replaying the same authenticated sample
-is idempotent rather than creating an unbounded stream of work.
+write methods on the anonymous report surface return `405`. Replaying the same authenticated
+assignment is idempotent. DynamoDB atomically enforces one execution per visitor capability and a
+global cap of 30 accepted executions rather than creating an unbounded stream of work.
 
 ## What source proves locally
 
@@ -56,7 +58,8 @@ not become public.
 - All public data is synthetic; results have not been validated as a general quality benchmark.
 - The anonymous surface cannot ingest arbitrary material or accept arbitrary prompts.
 - Finding traceability is partial where candidate rankings, selection rationale, reviewer lifecycle,
-  or producing revision were not persisted. Missing values are shown as unavailable.
+  or producing revision were not persisted. Those gaps are grouped honestly under additional audit
+  details rather than fabricated or promoted as errors.
 - The current demo proves a bounded workflow, not multi-tenant authorization, billing, or production
   data-retention policy.
 - Model behavior and availability can change; exact deployed model identifiers must be verified in

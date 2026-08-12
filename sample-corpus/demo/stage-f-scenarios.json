@@ -1,0 +1,114 @@
+{
+  "campaign_version": "2026-08-12.1",
+  "description": "Twelve immutable synthetic scripts for the bounded Stage F judge campaign.",
+  "scenarios": [
+    {
+      "scenario_id": "planted-review-1011",
+      "scenario_version": "2026-08-12.1",
+      "title": "1011 — The Verification Tax",
+      "draft_path": "sample-corpus/drafts/1011-draft.md",
+      "sha256": "3da95dd2e224d7e00f5f2ba4d64b432bb0703b46caee8de3dd7013feacfa077c",
+      "result_episode_ref": "1011-draft",
+      "expected_memory": [1003, 1008]
+    },
+    {
+      "scenario_id": "planted-review-1012",
+      "scenario_version": "2026-08-12.1",
+      "title": "1012 — The Benchmark Mirage",
+      "draft_path": "sample-corpus/drafts/1012-draft.md",
+      "sha256": "23d8e5a92a4521ceaedfd5b10ecb766614fa2cb351cfefbd13ea72b53059dc80",
+      "result_episode_ref": "1012-draft",
+      "expected_memory": [1001]
+    },
+    {
+      "scenario_id": "planted-review-1013",
+      "scenario_version": "2026-08-12.1",
+      "title": "1013 — Auditors All the Way Down",
+      "draft_path": "sample-corpus/drafts/1013-draft.md",
+      "sha256": "a1fd5d441b14cf56c7f6c37a967f335b51f7a21d28612a9dc491ac797ca5801a",
+      "result_episode_ref": "1013-draft",
+      "expected_memory": [1002, 1007]
+    },
+    {
+      "scenario_id": "planted-review-1014",
+      "scenario_version": "2026-08-12.1",
+      "title": "1014 — The Exceptions Desk",
+      "draft_path": "sample-corpus/drafts/1014-draft.md",
+      "sha256": "4263cf4806876664f67c321ad4747c001e51232a6f2d7a4fff18f545b33c9cbb",
+      "result_episode_ref": "1014-draft",
+      "expected_memory": [1003]
+    },
+    {
+      "scenario_id": "planted-review-1015",
+      "scenario_version": "2026-08-12.1",
+      "title": "1015 — The Port Remembers",
+      "draft_path": "sample-corpus/drafts/1015-draft.md",
+      "sha256": "f4454ead1dadbcdafd3a2e8411ef51e7e319310977af953c731ef8356448a63d",
+      "result_episode_ref": "1015-draft",
+      "expected_memory": [1004]
+    },
+    {
+      "scenario_id": "planted-review-1016",
+      "scenario_version": "2026-08-12.1",
+      "title": "1016 — The Synthetic Clean Room",
+      "draft_path": "sample-corpus/drafts/1016-draft.md",
+      "sha256": "b1e403215b61738ce485f1d647623caf2a0974797180bf20a2ba361d5bfe938c",
+      "result_episode_ref": "1016-draft",
+      "expected_memory": [1005]
+    },
+    {
+      "scenario_id": "planted-review-1017",
+      "scenario_version": "2026-08-12.1",
+      "title": "1017 — The Deadline Drift",
+      "draft_path": "sample-corpus/drafts/1017-draft.md",
+      "sha256": "2fb3fd9ebed104467ab61ac757c41e812476e8aea697e100bede2f8c0c3e7a8d",
+      "result_episode_ref": "1017-draft",
+      "expected_memory": [1006]
+    },
+    {
+      "scenario_id": "planted-review-1018",
+      "scenario_version": "2026-08-12.1",
+      "title": "1018 — Risk Has a Memory",
+      "draft_path": "sample-corpus/drafts/1018-draft.md",
+      "sha256": "d2216a1bd673020832b6e481fd2d75cb69896758064697a3ca5b9b7479a01b3c",
+      "result_episode_ref": "1018-draft",
+      "expected_memory": [1007]
+    },
+    {
+      "scenario_id": "planted-review-1019",
+      "scenario_version": "2026-08-12.1",
+      "title": "1019 — The Missing Model Card",
+      "draft_path": "sample-corpus/drafts/1019-draft.md",
+      "sha256": "4d7b0cb7a9ddff3c3d8824ceddcaa62b8e3cc3732c8b3a84883596b6b1dfbd46",
+      "result_episode_ref": "1019-draft",
+      "expected_memory": [1008]
+    },
+    {
+      "scenario_id": "planted-review-1020",
+      "scenario_version": "2026-08-12.1",
+      "title": "1020 — The Quiet Layoff Ledger",
+      "draft_path": "sample-corpus/drafts/1020-draft.md",
+      "sha256": "6a364d885dc640e8a8c3216219a41e2af3522a502a74f3770aa32c5574e65c0b",
+      "result_episode_ref": "1020-draft",
+      "expected_memory": [1009]
+    },
+    {
+      "scenario_id": "planted-review-1021",
+      "scenario_version": "2026-08-12.1",
+      "title": "1021 — The Confidence Relay",
+      "draft_path": "sample-corpus/drafts/1021-draft.md",
+      "sha256": "12d9d33898c5374978549eaf4cc6343609f4e4d49f22205032efcd6d5fcf86cb",
+      "result_episode_ref": "1021-draft",
+      "expected_memory": [1003, 1008]
+    },
+    {
+      "scenario_id": "planted-review-1022",
+      "scenario_version": "2026-08-12.1",
+      "title": "1022 — The Receipt for Judgment",
+      "draft_path": "sample-corpus/drafts/1022-draft.md",
+      "sha256": "60650e233dde98e7d8235f3d64d3c9684cf5ec3a0e9ec1cd38bb16c7f8c2651d",
+      "result_episode_ref": "1022-draft",
+      "expected_memory": [1008]
+    }
+  ]
+}

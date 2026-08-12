@@ -684,7 +684,7 @@ def test_trusted_completed_producer_job_is_added_before_frozen_fallback(monkeypa
     class Table:
         def get_item(self, **kwargs):
             assert kwargs["ConsistentRead"] is True
-            assert kwargs["Key"]["scenario_key"].endswith("#2026-08-03.14")
+            assert kwargs["Key"]["scenario_key"].endswith("#2026-08-08.1")
             return {"Item": {"state": "complete", "result_run_id": promoted}}
 
     class Dynamo:
@@ -727,6 +727,102 @@ def test_unfinished_or_invalid_producer_job_keeps_frozen_fallback(monkeypatch):
 
     assert handler._public_run_ids() == [RUN_ID]
     Table.item = {"state": "complete", "result_run_id": "not-a-uuid"}
+    assert handler._public_run_ids() == [RUN_ID]
+
+
+def test_completed_campaign_jobs_are_sorted_and_added_before_frozen_fallback(monkeypatch):
+    older = "22222222-2222-4222-8222-222222222222"
+    newer = "33333333-3333-4333-8333-333333333333"
+
+    class Table:
+        def get_item(self, **kwargs):
+            return {}
+
+        def scan(self, **kwargs):
+            assert "Limit" not in kwargs
+            assert kwargs["ExpressionAttributeValues"] == {
+                ":job": "job",
+                ":complete": "complete",
+            }
+            return {
+                "Items": [
+                    {
+                        "scenario_key": "JOB#44444444-4444-4444-8444-444444444444",
+                        "job_id": "44444444-4444-4444-8444-444444444444",
+                        "scenario_id": "planted-review-1012",
+                        "scenario_version": "2026-08-12.1",
+                        "record_type": "job",
+                        "state": "complete",
+                        "updated_at": "2026-08-12T09:00:00Z",
+                        "result_run_id": older,
+                    },
+                    {
+                        "scenario_key": "JOB#55555555-5555-4555-8555-555555555555",
+                        "job_id": "55555555-5555-4555-8555-555555555555",
+                        "scenario_id": "planted-review-1013",
+                        "scenario_version": "2026-08-12.1",
+                        "record_type": "job",
+                        "state": "complete",
+                        "updated_at": "2026-08-12T10:00:00Z",
+                        "result_run_id": newer,
+                    },
+                ]
+            }
+
+    class Dynamo:
+        def Table(self, name):
+            assert name == "producer-jobs"
+            return Table()
+
+    class Boto:
+        @staticmethod
+        def resource(name):
+            assert name == "dynamodb"
+            return Dynamo()
+
+    monkeypatch.setitem(__import__("sys").modules, "boto3", Boto)
+    monkeypatch.setenv("REPORT_PRODUCER_JOBS_TABLE", "producer-jobs")
+    monkeypatch.setenv("REPORT_PUBLIC_RUN_IDS", RUN_ID)
+
+    assert handler._public_run_ids() == [newer, older, RUN_ID]
+
+
+def test_completed_non_campaign_job_is_never_promoted_to_the_anonymous_report(monkeypatch):
+    untrusted = "66666666-6666-4666-8666-666666666666"
+
+    class Table:
+        def get_item(self, **kwargs):
+            return {}
+
+        def scan(self, **kwargs):
+            return {
+                "Items": [
+                    {
+                        "scenario_key": "JOB#77777777-7777-4777-8777-777777777777",
+                        "job_id": "77777777-7777-4777-8777-777777777777",
+                        "scenario_id": "private-editorial-review",
+                        "scenario_version": "2026-08-12.1",
+                        "record_type": "job",
+                        "state": "complete",
+                        "updated_at": "2026-08-12T11:00:00Z",
+                        "result_run_id": untrusted,
+                    }
+                ]
+            }
+
+    class Dynamo:
+        def Table(self, name):
+            return Table()
+
+    class Boto:
+        @staticmethod
+        def resource(name):
+            return Dynamo()
+
+    monkeypatch.setitem(__import__("sys").modules, "boto3", Boto)
+    monkeypatch.setenv("REPORT_PRODUCER_JOBS_TABLE", "producer-jobs")
+    monkeypatch.setenv("REPORT_PUBLIC_RUN_IDS", RUN_ID)
+
     assert handler._public_run_ids() == [RUN_ID]
 
 

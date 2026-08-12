@@ -11,7 +11,7 @@ REPO_ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(REPO_ROOT / "src"))
 
 from editorial_brain.local_demo import create_server  # noqa: E402
-from editorial_brain.producer_demo import ProducerDemoApi, create_fixture_workflow  # noqa: E402
+from editorial_brain.producer_demo import ProducerDemoApi, create_campaign_workflow  # noqa: E402
 from editorial_brain.report_api import FileReportSource  # noqa: E402
 
 
@@ -22,14 +22,15 @@ def main() -> int:
     parser.add_argument(
         "--fixture",
         type=Path,
-        default=REPO_ROOT / "sample-corpus" / "demo" / "review-runs.json",
+        default=REPO_ROOT / "sample-corpus" / "demo" / "stage-f-review-runs.json",
         help="Synthetic read-model fixture",
     )
     args = parser.parse_args()
 
     episode_paths = sorted((REPO_ROOT / "sample-corpus" / "episodes").glob("*.md"))
-    workflow = create_fixture_workflow(
-        draft_path=REPO_ROOT / "sample-corpus" / "drafts" / "1011-draft.md",
+    workflow = create_campaign_workflow(
+        repo_root=REPO_ROOT,
+        manifest_path=REPO_ROOT / "sample-corpus" / "demo" / "stage-f-scenarios.json",
         report_fixture_path=args.fixture,
         episode_paths=episode_paths,
     )
