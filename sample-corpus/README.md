@@ -1,18 +1,21 @@
 # Sample corpus
 
-Nine synthetic episodes of a fictional podcast, plus one draft script with deliberately planted
-errors. This exists so a judge can reproduce the full demo end-to-end without access to the owner's
-real archive.
+Nine synthetic aired episodes of a fictional podcast, one frozen completed-example draft, and 12
+immutable live-demo review drafts with deliberately planted errors. This exists so a judge can
+reproduce the demo without access to the owner's real archive.
 
-**The real *Synthetic Lens* / *Systems for Humans* corpus is never committed to this repository**
-(PRD §2, §10). Everything here is invented: the show, the panelists, the port statistics, the case
-law, all of it. Any resemblance to real people or real episodes is unintentional.
+**The real *Synthetic Lens* / *Systems for Humans* corpus is never committed to this repository.**
+Everything here is invented: the show, the panelists, the port statistics, the case law, all of it.
+Any resemblance to real people or real episodes is unintentional. See
+[`docs/ARCHITECTURE.md`](../docs/ARCHITECTURE.md) for the public/private data boundary.
 
 ```
 episodes/     1001-1009 — the archive the agent remembers
-drafts/       1010-draft.md — the script under review, with planted errors
-PLANTED-ERRORS.md         — ground truth: what a correct review must flag, and what it must not
-retrieval-queries.json    — known-answer queries for the S0-13 retrieval quality harness
+drafts/       1010-draft.md — frozen example; 1011-1022 — live-demo review variants
+demo/stage-f-scenarios.json — exact 12-script registry, versions, digests, and expected memory
+demo/stage-f-review-runs.json — local sanitized replay templates; not live review proof
+PLANTED-ERRORS.md           — ground truth: what a correct review must flag, and what it must not
+retrieval-queries.json      — known-answer queries for the retrieval quality harness
 ```
 
 ## The show
@@ -77,5 +80,6 @@ make ingest-sample DATABASE_URL='postgresql://...'
 make retrieval-check DATABASE_URL='postgresql://...'
 ```
 
-`drafts/1010-draft.md` is deliberately excluded from ingest — it is the review agent's *input*, and
-ingesting it would let it match itself.
+Every file under `drafts/` is deliberately excluded from ingest: each is review input, and ingesting
+one would let it match itself. The deployed campaign may upload only the registry's 12 public
+synthetic drafts to the private scripts bucket; browser callers never choose an object key.
