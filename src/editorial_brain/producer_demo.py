@@ -175,6 +175,17 @@ class FixtureReplayWorkflow:
             previous_complete_after = stage.complete_after_seconds
 
         complete = elapsed >= STAGES[-1].complete_after_seconds
+        stage_history = [
+            {
+                "key": stage.key,
+                "label": stage.label,
+                "status": "complete",
+                "completed_at": _utc_timestamp((started_at or 0) + stage.complete_after_seconds),
+                "timing": "replay_schedule",
+            }
+            for stage in STAGES
+            if elapsed >= stage.complete_after_seconds
+        ]
         return {
             "job_id": self.job_id,
             "scenario_id": self.scenario.scenario_id,
@@ -187,6 +198,7 @@ class FixtureReplayWorkflow:
                 "call is being made; this is Source, not live execution proof."
             ),
             "stages": stage_states,
+            "stage_history": stage_history,
             "result_run_id": self.scenario.result_run_id if complete else None,
         }
 
@@ -705,6 +717,7 @@ def live_job_projection(item: Mapping[str, Any]) -> dict[str, Any]:
         "reasoning_mode": str(item.get("reasoning_mode") or "standard"),
         "last_updated_at": item.get("updated_at") or item.get("created_at"),
     }
+    stage_history = _project_stage_history(item, stages)
     return {
         "job_id": str(item["job_id"]),
         "scenario_id": str(item.get("scenario_id") or SCENARIO_ID),
@@ -714,10 +727,57 @@ def live_job_projection(item: Mapping[str, Any]) -> dict[str, Any]:
         "started_at": item.get("created_at"),
         "notice": notice,
         "stages": stages,
+        "stage_history": stage_history,
         "result_run_id": item.get("result_run_id") if state == "complete" else None,
         "safe_error_code": item.get("safe_error_code") if state == "failed" else None,
         "telemetry": telemetry,
     }
+
+
+def _project_stage_history(
+    item: Mapping[str, Any], stage_states: Sequence[Mapping[str, str]]
+) -> list[dict[str, str | None]]:
+    """Return one safe completion receipt per stage without inventing timestamps."""
+
+    allowed = {stage.key: stage for stage in STAGES}
+    recorded: dict[str, dict[str, str | None]] = {}
+    raw_history = item.get("stage_history")
+    if isinstance(raw_history, Sequence) and not isinstance(raw_history, (str, bytes)):
+        for raw in raw_history:
+            if not isinstance(raw, Mapping):
+                continue
+            key = str(raw.get("key") or "")
+            completed_at = raw.get("completed_at")
+            if key not in allowed or raw.get("status") != "complete":
+                continue
+            if completed_at is not None and not isinstance(completed_at, str):
+                continue
+            stage = allowed[key]
+            recorded[key] = {
+                "key": key,
+                "label": stage.label,
+                "status": "complete",
+                "completed_at": completed_at,
+                "timing": "recorded_transition",
+            }
+
+    completed = {
+        str(stage.get("key"))
+        for stage in stage_states
+        if stage.get("status") == "complete"
+    }
+    for key in completed - recorded.keys():
+        stage = allowed.get(key)
+        if stage is None:
+            continue
+        recorded[key] = {
+            "key": key,
+            "label": stage.label,
+            "status": "complete",
+            "completed_at": None,
+            "timing": "completion_state_only",
+        }
+    return [recorded[stage.key] for stage in STAGES if stage.key in recorded]
 
 
 def _unique_object(pairs: list[tuple[str, Any]]) -> dict[str, Any]:

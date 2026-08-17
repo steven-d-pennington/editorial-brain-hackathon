@@ -722,6 +722,23 @@ a:focus-visible,
   list-style: none;
 }
 
+.stage-history-heading {
+  display: flex;
+  gap: 0.75rem;
+  align-items: baseline;
+  justify-content: space-between;
+  margin-top: 0.95rem;
+  color: var(--ink);
+  font-size: 0.72rem;
+  font-weight: 700;
+}
+
+.stage-history-heading span:last-child {
+  color: var(--ink-soft);
+  font-size: 0.65rem;
+  font-weight: 500;
+}
+
 .workflow-stage {
   display: grid;
   grid-template-columns: auto minmax(0, 1fr);
@@ -743,6 +760,15 @@ a:focus-visible,
 .workflow-stage.complete {
   color: var(--ink);
   background: #f0f6f3;
+}
+
+.stage-receipt {
+  display: inline-block;
+  margin-top: 0.42rem;
+  color: var(--teal-deep);
+  font-size: 0.62rem;
+  font-weight: 700;
+  letter-spacing: 0.025em;
 }
 
 .stage-marker {

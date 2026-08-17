@@ -136,4 +136,5 @@ Never commit that connection string.
 - The anonymous site is a demonstration surface, not a general-purpose public ingestion service.
 
 Security boundaries and reporting guidance are in [SECURITY.md](SECURITY.md). The code is released
-under the [MIT License](LICENSE).
+under the [MIT License](LICENSE); runtime dependency licenses and redistribution notices are listed
+in [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md).

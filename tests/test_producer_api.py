@@ -144,6 +144,60 @@ def test_live_projection_never_invents_progress_or_result():
     ]
     assert running["result_run_id"] is None
     assert "raw" not in json.dumps(running).lower()
+    assert running["stage_history"] == [
+        {
+            "key": "input",
+            "label": "Sample input verified",
+            "status": "complete",
+            "completed_at": None,
+            "timing": "completion_state_only",
+        },
+        {
+            "key": "parse",
+            "label": "Draft parsed",
+            "status": "complete",
+            "completed_at": None,
+            "timing": "completion_state_only",
+        },
+        {
+            "key": "continuity",
+            "label": "Continuity retrieval",
+            "status": "complete",
+            "completed_at": None,
+            "timing": "completion_state_only",
+        },
+    ]
+
+
+def test_live_projection_sanitizes_recorded_stage_completion_receipts():
+    projection = live_job_projection(
+        {
+            "job_id": handler._JOB_ID,
+            "state": "running",
+            "current_stage": "contradiction",
+            "completed_stages": ["input", "parse", "continuity"],
+            "created_at": "2026-08-02T12:00:00Z",
+            "stage_history": [
+                {
+                    "key": "continuity",
+                    "status": "complete",
+                    "completed_at": "2026-08-02T12:01:02Z",
+                    "prompt": "PRIVATE",
+                },
+                {"key": "unknown", "status": "complete", "completed_at": "PRIVATE"},
+            ],
+        }
+    )
+
+    continuity = next(item for item in projection["stage_history"] if item["key"] == "continuity")
+    assert continuity == {
+        "key": "continuity",
+        "label": "Continuity retrieval",
+        "status": "complete",
+        "completed_at": "2026-08-02T12:01:02Z",
+        "timing": "recorded_transition",
+    }
+    assert "PRIVATE" not in json.dumps(projection)
 
 
 def test_live_projection_exposes_only_safe_aggregate_telemetry():

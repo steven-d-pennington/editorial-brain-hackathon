@@ -94,6 +94,7 @@ def _run_review(
             state="running",
             current_stage="continuity",
             completed_stages=["input", "parse"],
+            completed_stage_event="parse",
         )
 
     # The runner parks itself before the deadline rather than being killed mid-call (ADR-003).
@@ -159,6 +160,7 @@ def _run_review(
                     "report",
                 ],
                 result_run_id=result.run_id,
+                completed_stage_event="report",
             )
         else:
             if demo_attempt is not None and demo_attempt < 3 and context is not None:
@@ -278,6 +280,7 @@ def _update_demo_job(
     completed_stages: list[str] | None = None,
     safe_error_code: str | None = None,
     result_run_id: str | None = None,
+    completed_stage_event: str | None = None,
 ) -> None:
     import boto3  # noqa: PLC0415
 
@@ -302,6 +305,12 @@ def _update_demo_job(
     if result_run_id is not None:
         assignments.append("result_run_id = :run_id")
         values[":run_id"] = result_run_id
+    if completed_stage_event is not None:
+        assignments.append(
+            "stage_history = list_append(if_not_exists(stage_history, :empty_history), :history)"
+        )
+        values[":empty_history"] = []
+        values[":history"] = [_stage_completion(completed_stage_event, values[":updated_at"])]
     boto3.resource("dynamodb").Table(os.environ["PRODUCER_JOB_TABLE"]).update_item(
         Key={"scenario_key": job["scenario_key"]},
         UpdateExpression="SET " + ", ".join(assignments),
@@ -358,11 +367,23 @@ def _record_demo_progress(job: dict[str, str], progress: dict[str, Any]) -> None
     if current_stage != current_check_stage:
         cursor = 0
         total = 0
+    updated_at = _utc_now()
+    history_assignment = ""
+    history_values: dict[str, Any] = {}
+    if current_stage != current_check_stage:
+        history_assignment = (
+            ", stage_history = list_append(if_not_exists(stage_history, :empty_history), :history)"
+        )
+        history_values = {
+            ":empty_history": [],
+            ":history": [_stage_completion(current_check_stage, updated_at)],
+        }
     boto3.resource("dynamodb").Table(os.environ["PRODUCER_JOB_TABLE"]).update_item(
         Key={"scenario_key": job["scenario_key"]},
         UpdateExpression=(
             "SET current_stage = :stage, completed_stages = :completed, "
             "unit_cursor = :cursor, unit_total = :total, updated_at = :updated_at"
+            + history_assignment
         ),
         ConditionExpression="job_id = :job_id",
         ExpressionAttributeValues={
@@ -371,13 +392,18 @@ def _record_demo_progress(job: dict[str, str], progress: dict[str, Any]) -> None
             ":completed": _completed_stages(checks_state),
             ":cursor": cursor,
             ":total": total,
-            ":updated_at": _utc_now(),
+            ":updated_at": updated_at,
+            **history_values,
         },
     )
 
 
 def _utc_now() -> str:
     return time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime())
+
+
+def _stage_completion(key: str, completed_at: str) -> dict[str, str]:
+    return {"key": key, "status": "complete", "completed_at": completed_at}
 
 
 def _completed_stages(checks_state: dict[str, Any]) -> list[str]:

@@ -79,6 +79,9 @@ def test_progress_update_advances_to_next_incomplete_check(monkeypatch):
     assert values[":completed"] == ["input", "parse", "continuity"]
     assert values[":cursor"] == 0
     assert values[":total"] == 0
+    assert values[":history"][0]["key"] == "continuity"
+    assert values[":history"][0]["status"] == "complete"
+    assert "stage_history = list_append" in table.calls[0]["UpdateExpression"]
 
 
 def test_progress_update_reports_current_check_units(monkeypatch):
@@ -103,3 +106,5 @@ def test_progress_update_reports_current_check_units(monkeypatch):
     assert values[":stage"] == "contradiction"
     assert values[":cursor"] == 3
     assert values[":total"] == 9
+    assert ":history" not in values
+    assert "stage_history" not in table.calls[0]["UpdateExpression"]

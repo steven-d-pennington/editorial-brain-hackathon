@@ -338,6 +338,7 @@ def _create_or_get_campaign_job(
         "state": "queued",
         "current_stage": "input",
         "completed_stages": [],
+        "stage_history": [],
         "created_at": created_at,
         "updated_at": created_at,
         "expires_at": now + retention,
@@ -417,6 +418,7 @@ def _create_or_get_job() -> tuple[dict[str, Any], bool]:
         "state": "queued",
         "current_stage": "input",
         "completed_stages": [],
+        "stage_history": [],
         "created_at": created_at,
         "updated_at": created_at,
         "expires_at": now + int(_required_env("JOB_RETENTION_DAYS")) * 86400,
@@ -561,7 +563,9 @@ def _dispatch_job(job: dict[str, Any] | None = None) -> None:
             table.update_item(
                 Key={"scenario_key": scenario_key},
                 UpdateExpression=(
-                    "SET #state = :dispatched, completed_stages = :completed, current_stage = :parse"
+                    "SET #state = :dispatched, completed_stages = :completed, "
+                    "current_stage = :parse, updated_at = :updated, "
+                    "stage_history = list_append(if_not_exists(stage_history, :empty), :history)"
                 ),
                 ConditionExpression="#state = :dispatching",
                 ExpressionAttributeNames={"#state": "state"},
@@ -570,6 +574,9 @@ def _dispatch_job(job: dict[str, Any] | None = None) -> None:
                     ":dispatched": "dispatched",
                     ":completed": ["input"],
                     ":parse": "parse",
+                    ":updated": _utc_now(),
+                    ":empty": [],
+                    ":history": [_stage_completion("input")],
                 },
             )
         except Exception as exc:  # noqa: BLE001
@@ -617,6 +624,14 @@ def _required_env(name: str) -> str:
     if not value:
         raise RuntimeError(f"missing required environment variable: {name}")
     return value
+
+
+def _utc_now() -> str:
+    return time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime())
+
+
+def _stage_completion(key: str) -> dict[str, str]:
+    return {"key": key, "status": "complete", "completed_at": _utc_now()}
 
 
 def _is_conditional_failure(exc: Exception) -> bool:

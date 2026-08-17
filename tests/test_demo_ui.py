@@ -45,6 +45,7 @@ def test_ui_entry_point_has_the_three_mvp_surfaces():
         "workflow-telemetry",
         "telemetry-activity",
         "telemetry-memory",
+        "stage-history-summary",
         "report-context",
         "runs-list",
         "finding-list",
@@ -156,6 +157,9 @@ def test_ui_renders_safe_live_telemetry_without_raw_reasoning():
     assert "Standard · no extended thinking" in markup
     assert "Prompts, draft text, model responses, and hidden reasoning are never streamed" in markup
     assert "raw thinking" not in script.lower()
+    assert "completion states retained" in script
+    assert "Completion retained" in script
+    assert "Recorded stage history" in markup
 
 
 def test_ui_gives_judges_a_calm_path_and_findings_an_evidence_path():

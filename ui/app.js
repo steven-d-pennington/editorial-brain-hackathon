@@ -67,6 +67,7 @@ const nodes = {
   telemetryRetries: document.querySelector("#telemetry-retries"),
   telemetryReasoning: document.querySelector("#telemetry-reasoning"),
   telemetryUpdated: document.querySelector("#telemetry-updated"),
+  stageHistorySummary: document.querySelector("#stage-history-summary"),
   workflowStages: document.querySelector("#workflow-stages"),
   openFindings: document.querySelector("#open-findings"),
   memoryReceipt: document.querySelector("#memory-receipt"),
@@ -403,13 +404,24 @@ async function replayCompletedWorkflow() {
 
   const reducedMotion = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
   for (let index = 0; index < completedReplayStages.length; index += 1) {
-    replace(nodes.workflowStages, ...replayStageState(index).map(workflowStage));
+    replace(
+      nodes.workflowStages,
+      ...replayStageState(index).map((stage) => workflowStage({
+        ...stage,
+        receipt_text: stage.status === "running" ? "Replay step" : undefined,
+      }))
+    );
     if (!reducedMotion) await new Promise((resolve) => window.setTimeout(resolve, 650));
   }
   replace(
     nodes.workflowStages,
-    ...completedReplayStages.map((stage) => workflowStage({ ...stage, status: "complete" }))
+    ...completedReplayStages.map((stage) => workflowStage({
+      ...stage,
+      status: "complete",
+      receipt_text: "Recorded completion",
+    }))
   );
+  nodes.stageHistorySummary.textContent = "Completed review walkthrough · no live work performed";
 
   state.selectedRunId = run.run_id;
   state.run = state.runCache.get(run.run_id);
@@ -609,7 +621,15 @@ function renderWorkflow() {
       : "New locked review in progress";
   nodes.workflowNotice.textContent = job.notice;
   renderTelemetry(job.telemetry);
-  replace(nodes.workflowStages, ...job.stages.map(workflowStage));
+  const historyByStage = new Map((job.stage_history || []).map((item) => [item.key, item]));
+  replace(
+    nodes.workflowStages,
+    ...job.stages.map((stage) => workflowStage(stage, historyByStage.get(stage.key)))
+  );
+  const retained = job.stages.filter((stage) => stage.status === "complete").length;
+  nodes.stageHistorySummary.textContent = retained
+    ? `${retained} of ${job.stages.length} completion states retained`
+    : "Waiting for the first retained completion";
   nodes.openFindings.hidden = job.state !== "complete" || !job.result_run_id;
   const terminal = ["complete", "failed"].includes(job.state);
   nodes.producerSubmit.disabled = !terminal || job.state === "complete";
@@ -656,7 +676,16 @@ function formatNumber(value) {
   return new Intl.NumberFormat().format(Number(value || 0));
 }
 
-function workflowStage(stage) {
+function workflowStage(stage, history = null) {
+  const receipt = stage.receipt_text || (
+    history?.timing === "recorded_transition" && history.completed_at
+      ? `Recorded ${formatClock(history.completed_at)}`
+      : history?.timing === "replay_schedule"
+        ? `Replay ${formatClock(history.completed_at)}`
+        : stage.status === "complete"
+          ? "Completion retained"
+          : stage.status === "running" ? "In progress" : "Waiting"
+  );
   return element("li", { className: `workflow-stage ${stage.status}` }, [
     element("span", {
       className: "stage-marker",
@@ -666,8 +695,15 @@ function workflowStage(stage) {
     element("div", {}, [
       element("div", { className: "stage-label", text: stage.label }),
       element("p", { text: stage.safe_detail }),
+      element("span", { className: "stage-receipt", text: receipt }),
     ]),
   ]);
+}
+
+function formatClock(value) {
+  const parsed = new Date(value);
+  if (Number.isNaN(parsed.getTime())) return "time unavailable";
+  return parsed.toLocaleTimeString([], { hour: "numeric", minute: "2-digit", second: "2-digit" });
 }
 
 async function openDemoFindings() {
