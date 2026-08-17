@@ -69,7 +69,7 @@ an integrity-checked synthetic registry, one execution per visitor capability, a
 - Synthetic archive: **9 episodes, 117 segments, and 115 extracted claims**.
 - Embeddings: Amazon Titan Text Embeddings V2, 1,024 dimensions.
 - Ten-query retrieval benchmark: **hit@1 0.80, hit@5 1.00, MRR 0.875**.
-- Local validation: **480 automated tests**, corpus dry run, registry integrity checks, and
+- Local validation: **481 automated tests**, corpus dry run, registry integrity checks, and
   CloudFormation lint.
 - Public workflow: completed reference reports plus one of 12 assigned immutable scripts running
   through the live workflow. One campaign run and its idempotent retry have been verified end to
